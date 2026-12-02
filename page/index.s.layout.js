@@ -5,9 +5,8 @@ import { getDeviceInfo } from '@zos/device'
 import { showToast, createModal } from '@zos/interaction'
 import { getText } from '@zos/i18n'
 import { getLogger } from '../utils/logger.js'
-import { kb_lowercase, kb_uppercase, kb_numbers, kb_symbols, KEY_SYMB, KEY_NUM, KEY_ABC, KEY_abc, KEY_SEND, KEY_CANCEL, KEY_BACKSPACE } from 'zosLoader:./keyboard.[pf].layout.js'
 import { isSystemKeyboardAvailable, openSystemKeyboard } from '../utils/keyboard.js'
-import { openAppKeyboard } from '../utils/app-keyboard.js'
+import { openAppKeyboard, closeAppKeyboard } from '../utils/app-keyboard.js'
 import { pressButton } from '../utils/press-queue.js'
 import { push } from '@zos/router'
 import { runParams } from '../utils/card.js'
@@ -23,8 +22,6 @@ import { BTN_PADDING, ROW_PADDING, BTN_RADIUS, btnPressColor, COLOR_BLACK, COLOR
 const px = (v) => Math.round(v)
 
 const { width: DEVICE_WIDTH, height: DEVICE_HEIGHT } = getDeviceInfo();
-// This screen's key layouts, for the keyboard the app draws
-const KEYS = { kb_lowercase, kb_uppercase, kb_numbers, kb_symbols, KEY_SYMB, KEY_NUM, KEY_ABC, KEY_abc, KEY_SEND, KEY_CANCEL, KEY_BACKSPACE };
 const TEXT_SIZE = DEVICE_WIDTH / 16;
 
 const NOTIFICATION_X = 30
@@ -280,7 +277,7 @@ export const layout = {
                   // The keyboard the app draws (utils/app-keyboard.js), over
                   // this page's screen; the pages don't scroll while it is open
                   openAppKeyboard({
-                    keys: KEYS, keyboardType: button.keyboard_type, y: px(offsetYpage),
+                    keyboardType: button.keyboard_type, y: px(offsetYpage),
                     onSubmit: (text) => runRequest(text),
                     onOpen: () => setScrollLock({ lock: true }),
                     onClose: () => {
@@ -313,9 +310,11 @@ export const layout = {
     this.refs.imageViewImg = null;
 
   },
-  // Page teardown: the loading animations and their shared tick
+  // Page teardown: the loading animations and their shared tick, and the
+  // keyboard the app draws if open
   stopLoaders() {
     stopAllLoaders()
+    closeAppKeyboard()
   },
   hideImage() {
     if (this.refs.imageViewImg) { deleteWidget(this.refs.imageViewImg); this.refs.imageViewImg = null; }

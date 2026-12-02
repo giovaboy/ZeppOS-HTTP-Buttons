@@ -26,7 +26,6 @@ import { readConfigCopy, writeConfigCopy } from '../utils/config-copy.js'
 import { stopAllLoaders } from '../utils/button-loader.js'
 import { isSystemKeyboardAvailable, openSystemKeyboard } from '../utils/keyboard.js'
 import { openAppKeyboard } from '../utils/app-keyboard.js'
-import { kb_lowercase, kb_uppercase, kb_numbers, kb_symbols, KEY_SYMB, KEY_NUM, KEY_ABC, KEY_abc, KEY_SEND, KEY_CANCEL, KEY_BACKSPACE } from 'zosLoader:./keyboard.[pf].layout.js'
 import { cardAllowed } from '../utils/card.js'
 import { progressScreen } from '../utils/progress-screen.js'
 import { runAudioTest, playLastRecording, stopAudioTest, stopRecordingNow, sendAudioParts } from '../utils/audio-test.js'
@@ -36,8 +35,6 @@ import { infoLog, warnLog, devLog, LOG_TRACE } from '../utils/remote-log.js'
 import { errorText } from '../utils/memory.js'
 
 const { width: W, height: H, screenShape } = getDeviceInfo()
-// This screen's key layouts, for the keyboard the app draws
-const KEYS = { kb_lowercase, kb_uppercase, kb_numbers, kb_symbols, KEY_SYMB, KEY_NUM, KEY_ABC, KEY_abc, KEY_SEND, KEY_CANCEL, KEY_BACKSPACE }
 const ROUND = screenShape === SCREEN_SHAPE_ROUND
 
 // The page, as the audio screens (utils/progress-screen.js) and the design
@@ -121,12 +118,12 @@ Page(
       }
     },
 
-    build() {
-      // Under everything: a black button the size of the screen, so a tap
-      // anywhere goes back (texts and shapes on top are made not to take taps)
-      // EXPERIMENT (audio): SELECT stops a recording (and sends it) or a
-      // playback, as a tap does. Other keys keep their default; while audio
-      // runs they are logged, to learn the codes of each watch's keys
+    // EXPERIMENT (audio): SELECT stops a recording (and sends it) or a
+    // playback, as a tap does. Other keys keep their default; while audio
+    // runs they are logged, to learn the codes of each watch's keys
+    // (again as the app's keyboard closes: it takes onKey while open)
+    listenKeys() {
+      if (this.destroyed) return
       onKey({
         callback: (key, keyEvent) => {
           if (!this.audio) return false
@@ -139,6 +136,12 @@ Page(
           return false
         },
       })
+    },
+
+    build() {
+      this.listenKeys()
+      // Under everything: a black button the size of the screen, so a tap
+      // anywhere goes back (texts and shapes on top are made not to take taps)
       this.bg = createWidget(widget.BUTTON, {
         x: 0, y: 0, w: W, h: H, text: '', radius: 0,
         normal_color: COLOR_BLACK, press_color: COLOR_BLACK,
@@ -188,7 +191,8 @@ Page(
       }
       if (LOG_TRACE) devLog(`${this.tag} ${this.label}: no system keyboard, the app's keyboard`)
       this.appKeyboard = openAppKeyboard({
-        keys: KEYS, keyboardType: button.keyboard_type, y: 0,
+        keyboardType: button.keyboard_type, y: 0,
+        onClose: () => this.listenKeys(),
         onSubmit: (text) => { this.appKeyboard = null; onText(text) },
         onCancel: () => { this.appKeyboard = null; this.close() },
       })
