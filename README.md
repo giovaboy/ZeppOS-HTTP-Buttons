@@ -92,7 +92,7 @@ Then use in URLs: `http://{server_ip}/api/action`
 
 ### Input Buttons
 
-Enable the "Input" option on a button to show an on-watch keyboard. The typed text replaces `{input}` in your request URL or body.
+Enable the "Input" option on a button to show an on-watch keyboard. The typed text replaces `{input}` in your request URL or body. API_LEVEL 4.0 watches use the system keyboard; on older ones the app draws its own, a QWERTY like the system's (shift stays on until tapped again, backspace held repeats, a swipe right or back cancels), which opens on the numbers for a numeric input.
 
 ### Response Parsing (`parse_result`)
 
