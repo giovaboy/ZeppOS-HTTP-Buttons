@@ -31,8 +31,11 @@ import { progressScreen } from '../utils/progress-screen.js'
 import { runAudioTest, playLastRecording, stopAudioTest, stopRecordingNow, sendAudioParts } from '../utils/audio-test.js'
 import { playAudioFile, stopAudioPlay, stopPlaybackNow } from '../utils/audio-play.js'
 import { COLOR_BLACK, COLOR_WHITE, NO_NOTIFICATION, SHOW_IMAGE, PLAY_AUDIO, AUDIO_DEFAULT, REQUEST_TIMEOUT_RPC_MARGIN_MS } from '../utils/constants.js'
-import { infoLog, warnLog, devLog, LOG_TRACE } from '../utils/remote-log.js'
+import { infoLog, warnLog, devLog, LOG_TRACE, memTrace } from '../utils/remote-log.js'
 import { errorText } from '../utils/memory.js'
+
+// Memory test (config.js MEM_TRACE): this page's code loaded
+memTrace('page/run', 'code loaded')
 
 const { width: W, height: H, screenShape } = getDeviceInfo()
 const ROUND = screenShape === SCREEN_SHAPE_ROUND
@@ -166,6 +169,7 @@ Page(
       }
       this.state.config = config
       this.label = (this.fromPage ? '' : 'card ') + 'p' + w.p + 'r' + w.r + 'b' + w.b + (button.text ? ' ' + String(button.text).slice(0, 20) : '')
+      memTrace('page/run', `built (${this.fromPage ? 'from the buttons page' : 'from the card'})`)
       this.buttonText = button.text || ''
       // Opened by the buttons page (an audio button): no screen of its own,
       // only the audio's (REC, player), kept until it goes back; drawn
@@ -320,9 +324,11 @@ Page(
       if (!file) return
       const tIn = Date.now()
       if (LOG_TRACE) devLog(`${this.tag} ${this.label}: image incoming${file.fileSize ? ', ' + file.fileSize + ' B' : ''}`)
+      memTrace(`${this.tag} ${this.label}`, 'transfer started')
       file.on('change', (e) => {
         const state = e && e.data && e.data.readyState
         if (state === 'transferred') {
+          memTrace(`${this.tag} ${this.label}`, `transfer over in ${Date.now() - tIn}ms`)
           if (this.closed) return
           if ((file.params || {}).type === 'audio') return this.playReceived(file, tIn)
           this.imageShown = true
@@ -337,6 +343,7 @@ Page(
           this.closeAfter(IMAGE_STAY_MS)
           this.refreshCopy()
         } else if (state === 'error' || state === 'canceled') {
+          memTrace(`${this.tag} ${this.label}`, `transfer ${state}`)
           warnLog(`${this.tag} ${this.label}: image transfer ${state} after ${Date.now() - tIn}ms`)
           try { if (file.filePath) rmSync({ path: file.filePath }) } catch (err) { /* not there */ }
           this.clearImageSpinner()
@@ -569,6 +576,7 @@ Page(
         }
       })
       clearSessionCache()
+      memTrace('page/run', `closing (${this.inFlight || 0} requests in flight)`)
     },
   })
 )

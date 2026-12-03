@@ -14,7 +14,7 @@ import { DEFAULT_BUTTON, DEFAULT_ROW, DEFAULT_DATA, DEFAULT_PAGE,
   AUDIO_DEFAULT, AUDIO_SECONDS,
   KB_TYPE_CHAR, KB_TYPE_NUMERIC, DEFAULT_REQUEST_TIMEOUT_MS,
   LOADING_STYLE_BORDER, LOADING_STYLE_PULSE, LOADING_STYLE_CORNER } from '../utils/constants.js'
-import { LOG_KEY } from '../app-side/log.js'
+import { LOG_KEY, LOG_SINK_KEY } from '../app-side/log.js'
 import { logsEnabled } from '../config.js'
 import { CARD_MAX, cardAllowed, cardButtons } from '../utils/card.js'
 
@@ -1511,7 +1511,18 @@ AppSettingsPage({
             onClick: () => this.state.props.settingsStorage.removeItem(LOG_KEY)
           })
         ])
-      ] : [])
+      ] : []),
+      // Every new line to the PC as well (../_shared/tools/log-sink.py on it):
+      // its address, http://<LAN address>:8787; empty: off
+      TextInput({
+        label: gettext('logs_pc'),
+        value: props.settingsStorage.getItem(LOG_SINK_KEY) || '',
+        placeholder: 'http://192.168.1.20:8787',
+        labelStyle: { fontSize: '12px', color: '#666', marginTop: '10px' },
+        subStyle: { fontSize: '12px', fontFamily: 'monospace', color: COLOR_BLACK, background: '#ffffff', border: '1px solid #b0b0b0', borderRadius: '8px', padding: '4px 6px', minHeight: '22px', boxSizing: 'border-box', display: 'block' },
+        onChange: (val) => this.state.props.settingsStorage.setItem(LOG_SINK_KEY, String(val || '').trim())
+      }),
+      Text({ align: 'left', paragraph: true, style: { fontSize: '12px', color: '#666', padding: '4px 2px' }}, [gettext('logs_pc_note')])
     ])
 
     // Footer — GitHub link (app name + version), same shape as the sibling

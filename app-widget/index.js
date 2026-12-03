@@ -14,6 +14,11 @@ import { getText } from '@zos/i18n'
 import { readConfigCopy } from '../utils/config-copy.js'
 import { cardButtons, runParams } from '../utils/card.js'
 import { BTN_RADIUS, COLOR_GRAY, COLOR_WHITE, btnPressColor } from '../utils/constants.js'
+import { memTraceCard } from '../utils/remote-log.js'
+
+// Memory test (config.js MEM_TRACE): into the card's file, said by the app
+// at its next start (a card can't reach the phone)
+memTraceCard('code loaded')
 
 // Between the card's edge and its content, on every side: 16 px (design
 // guide, "Cards": 16 px between a card and the content around it)
@@ -28,16 +33,23 @@ AppWidget({
 
   build() {
     this.draw()
+    memTraceCard('built')
   },
 
   // A card stays alive: the config may have changed since (a button chosen in
   // the settings, the app opened): drawn again when it did
   onResume() {
     if (readConfigCopy() !== this.state.copy) this.draw()
+    memTraceCard('resumed')
+  },
+
+  onPause() {
+    memTraceCard('paused')
   },
 
   onDestroy() {
     this.clear()
+    memTraceCard('closing')
   },
 
   clear() {

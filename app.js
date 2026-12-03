@@ -1,7 +1,9 @@
 import { BaseApp } from "@zeppos/zml/base-app"
 import { writeFileSync, readFileSync, statSync, rmSync } from "@zos/fs"
 import { log } from "@zos/utils"
-import { logs } from "./config.js"
+import { getDeviceInfo } from "@zos/device"
+import { logs, logsEnabled, MEM_TRACE } from "./config.js"
+import { memorySnapshot, dataFilesText } from "./utils/memory.js"
 
 const logger = log.getLogger("http-buttons-app")
 
@@ -24,6 +26,11 @@ const PENDING_LOG_FILE = 'pending_log.json'
 // "shake timeout after 5121ms". 20 s worked in zeppamp (field-notes.md,
 // "Messaging")
 const SHAKE_TIMEOUT_MS = 20000
+// The memory test's files (config.js MEM_TRACE; utils/remote-log.js memTrace,
+// memTraceCard)
+const MEM_FILE = 'memtrace.json'
+const MEM_CARD_FILE = 'memtrace_card.json'
+const MEM_KEEP = 12
 
 App(
   BaseApp({
@@ -34,10 +41,64 @@ App(
       if (this.messaging) this.messaging.shakeTimeout = SHAKE_TIMEOUT_MS
       this._loadPendingLog()
       this.remoteLog(`app started${this.messaging ? '' : ' (no messaging object: shake timeout left at 5 s)'}`)
+      if (MEM_TRACE) {
+        this._loadMemTrace()
+        this._memTrace('created')
+        this.remoteLog(`[mem] the watch's files: ${dataFilesText()}`)
+      }
     },
 
     onDestroy(options) {
+      if (MEM_TRACE) this._memTrace('closing')
       this._savePendingLog()
+    },
+
+    // ── Memory test (config.js MEM_TRACE, temporary) ─────────────────
+    // The app's own lines, as utils/remote-log.js memTrace does for the pages
+    // (its list of kept lines in globalData, shared with them)
+    _memTrace(where) {
+      const line = `[mem] app ${where}: ${memorySnapshot()}`
+      this.remoteLog(line)
+      try {
+        const kept = this.globalData.memKept || (this.globalData.memKept = [])
+        kept.push(`${new Date().toTimeString().slice(0, 8)} ${line}`)
+        if (kept.length > MEM_KEEP) kept.splice(0, kept.length - MEM_KEEP)
+        writeFileSync({ path: MEM_FILE, data: JSON.stringify(kept), options: { encoding: 'utf8' } })
+      } catch (e) { /* the line went to the phone anyway */ }
+    },
+
+    // The lines kept in the files: the pages' last ones (said again: a crash
+    // lost what wasn't sent; the phone keeps a line twice if it had it), and
+    // the card's (it can't reach the phone). Both files then removed
+    _loadMemTrace() {
+      const take = (path, mark) => {
+        try {
+          if (!statSync({ path })) return
+          const kept = JSON.parse(readFileSync({ path, options: { encoding: 'utf8' } }) || '[]')
+          rmSync({ path })
+          if (Array.isArray(kept)) kept.forEach((l) => this.remoteLog(`${l} ${mark}`))
+        } catch (e) { /* none kept */ }
+      }
+      take(MEM_FILE, '(kept from the last run)')
+      take(MEM_CARD_FILE, '(from the card)')
+    },
+
+    // The watch's name for the PC's files (logging.md "Lines to the PC": one
+    // file per watch): its model and the last 6 of its uuid (getDeviceInfo,
+    // API 4.2), e.g. amazfit-cheetah-2-ultra-a1b2c3; '' before. Only the
+    // file's name: the uuid isn't logged
+    _deviceTag() {
+      if (this._devTag === undefined) {
+        let tag = ''
+        try {
+          const info = getDeviceInfo() || {}
+          const model = String(info.deviceName || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24)
+          const id = String(info.uuid || '').replace(/[^A-Za-z0-9]/g, '').slice(-6).toLowerCase()
+          tag = [model, id].filter(Boolean).join('-')
+        } catch (e) { tag = '' }
+        this._devTag = tag
+      }
+      return this._devTag
     },
 
     // Files pushed by the phone (the snapshots of image buttons). ZML
@@ -97,7 +158,7 @@ App(
       const batch = { lines, at: Date.now() }
       this._remoteLogSending = batch
       let sent
-      try { sent = this.request({ method: 'debug.deviceLog', params: { lines } }) } catch (e) { sent = Promise.reject(e) }
+      try { sent = this.request({ method: 'debug.deviceLog', params: { lines, device: logsEnabled() ? this._deviceTag() : undefined } }) } catch (e) { sent = Promise.reject(e) }
       Promise.resolve(sent).then(
         () => { if (this._remoteLogSending === batch) { this._remoteLogSending = null; this._flushRemoteLog() } },
         () => { if (this._remoteLogSending === batch) { this._remoteLogSending = null; this._remoteLog.unshift(...lines) } },

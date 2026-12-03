@@ -9,7 +9,7 @@ import { replace } from '@zos/router'
 import { getText } from '@zos/i18n'
 import { swipeToIndex, getSwiperIndex, SCROLL_ANIMATION_NONE } from '@zos/page'
 import { getDeviceInfo, SCREEN_SHAPE_ROUND } from '@zos/device'
-import { devLog, infoLog, warnLog, LOG_TRACE } from '../utils/remote-log.js'
+import { devLog, infoLog, warnLog, LOG_TRACE, memTrace } from '../utils/remote-log.js'
 import { memoryUsage, errorText, sizeText } from '../utils/memory.js'
 import { urlForLog, authForLog, styleForLog } from '../utils/log-text.js'
 
@@ -23,6 +23,9 @@ const RELOAD_RETRY_MS = 500
 const RETURN_PAGE_MAX_MS = 10 * 60 * 1000
 // A result handed back by page/run (showRunResult) is shown within this time
 const RUN_RESULT_MAX_MS = 60 * 1000
+
+// Memory test (config.js MEM_TRACE): this page's code loaded
+memTrace('page/index', 'code loaded')
 
 // The watch's screen, sent with each GET_DATA: the settings page draws its
 // page miniatures with this shape and these proportions
@@ -94,6 +97,7 @@ Page(
           this.showRunResult()
           infoLog(`[cfg] drawn from the watch's copy (${sizeText(copy.length)}) in ${Date.now() - this.buildAt}ms: ${configCounts(cfg)}` +
             `${this.refreshed ? ', just refreshed' : ''}${LOG_TRACE ? `; ${memoryUsage()}` : ''}`)
+          memTrace('page/index', 'built from the copy')
           if (this.refreshed) return
           this.cachedConfigText = copy
           this.checkPhoneConfig()
@@ -209,9 +213,11 @@ Page(
       const tag = run ? run.tag : '[img]'
       const tIn = Date.now()
       if (LOG_TRACE) devLog(`${tag}: file incoming${file.fileSize ? `, ${sizeText(file.fileSize)}` : ''}${run ? `, ${tIn - run.t0}ms after the press` : ''}`)
+      memTrace(tag, 'transfer started')
       file.on('change', (event) => {
         const state = event.data.readyState
         if (state === 'transferred') {
+          memTrace(tag, `transfer over in ${Date.now() - tIn}ms`)
           this.clearImageSpinner()
           const userData = file.params || {}
           if (LOG_TRACE) devLog(`${tag}: transferred in ${Date.now() - tIn}ms to ${file.filePath}; ${downloadFolderText(file.filePath)}`)
@@ -231,8 +237,10 @@ Page(
             }
             if (LOG_TRACE) devLog(`${tag}: image ${shown ? `${shown.iw}x${shown.ih} drawn at ${shown.w}x${shown.h}` : 'size unknown'}; before ${memBefore}; after ${memoryUsage()}`)
             infoLog(`${tag}: image shown${run ? ` ${Date.now() - run.t0}ms after the press` : ''}`)
+            memTrace(tag, 'image shown')
           }
         } else if (state === 'error' || state === 'canceled') {
+          memTrace(tag, `transfer ${state}`)
           this.clearImageSpinner()
           warnLog(`${tag}: image transfer ${state} after ${Date.now() - tIn}ms`)
           // A part left behind would only take room (zeppamp removes them too)
@@ -307,6 +315,7 @@ Page(
             this.showRunResult()
             this.hideLoading()
             if (LOG_TRACE) devLog(`[page] drawn in ${Date.now() - tRender}ms (${Date.now() - this.buildAt}ms since build): ${memoryUsage()}`)
+            memTrace('page/index', 'built from the phone')
           }
         )
         .catch(
@@ -394,6 +403,7 @@ Page(
       if (this.imageWaitTimer) { clearTimeout(this.imageWaitTimer); this.imageWaitTimer = null }
       if (typeof layout.stopLoaders === 'function') layout.stopLoaders()
       this.pendingImageRun = null
+      memTrace('page/index', `closing (${this.inFlight || 0} requests in flight)`)
     },
   })
 )

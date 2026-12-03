@@ -166,6 +166,12 @@ msgstr "Log lines (tap to copy)"
 msgid "logs_clear"
 msgstr "Clear logs"
 
+msgid "logs_pc"
+msgstr "Send to the PC"
+
+msgid "logs_pc_note"
+msgstr "The lines in the box, then every new one, also go to this address while the phone runs the app (log-sink.py on the PC). Empty: off."
+
 msgid "loading_style"
 msgstr "Loading animation"
 

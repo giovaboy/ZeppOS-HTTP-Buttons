@@ -6,7 +6,7 @@
 import { digestRequest, basicRequest, bearerRequest } from './auth-request.js'
 import { getText } from '@zos/i18n'
 import { CUSTOM_TOAST, SHOW_IMAGE, PLAY_AUDIO, DEFAULT_REQUEST_TIMEOUT_MS, MIN_REQUEST_TIMEOUT_MS, MAX_REQUEST_TIMEOUT_MS, REQUEST_TIMEOUT_RPC_MARGIN_MS, RESULT_TEXT_MAX } from './constants.js'
-import { devLog, infoLog, warnLog, LOG_TRACE } from './remote-log.js'
+import { devLog, infoLog, warnLog, LOG_TRACE, memTrace } from './remote-log.js'
 import { memoryUsage, errorText, sizeText } from './memory.js'
 import { urlForLog, authForLog, styleForLog } from './log-text.js'
 
@@ -521,7 +521,11 @@ export const requestMethods = {
     executeButtonRequest(request, pageid, input = null, label = null) {
       const run = { tag: '[btn] ' + (label || ('p' + pageid)), t0: Date.now() }
       this.inFlight = (this.inFlight || 0) + 1
-      const done = () => { this.inFlight = Math.max(0, (this.inFlight || 1) - 1) }
+      memTrace(run.tag, `sent (${this.inFlight} in flight)`)
+      const done = () => {
+        this.inFlight = Math.max(0, (this.inFlight || 1) - 1)
+        memTrace(run.tag, `answered in ${Date.now() - run.t0}ms (${this.inFlight} in flight)`)
+      }
       let p
       try {
         p = this.runButtonRequest(request, pageid, input, run)

@@ -14,7 +14,8 @@
   },
   "permissions": [
     "data:os.device.info",
-    "device:os.mic"
+    "device:os.mic",
+    "device:os.bg_service"
   ],
   "runtime": {
     "apiVersion": {

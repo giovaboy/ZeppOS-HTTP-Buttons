@@ -22,7 +22,7 @@ import { progressScreen } from './progress-screen.js'
 import { playAudioFile, isAudioPlaying, stopAudioPlay, noteRecorderMade, releasePlayerForRecorder, releaseMedia, mediaMethods, availableText, setRecordingCheck, recordingOver, makePlayerAhead } from './audio-play.js'
 import { parseOpusFrames } from './opus-frames.js'
 import { SYSTEM_MODAL } from './constants.js'
-import { devLog, infoLog, warnLog } from './remote-log.js'
+import { devLog, infoLog, warnLog, memTrace } from './remote-log.js'
 import { memoryUsage, errorText, sizeText } from './memory.js'
 
 const AUDIO_FILE = 'audio_test.opus'
@@ -93,6 +93,7 @@ export function runAudioTest(vm, button, pageid, label, done, hooks = {}) {
       recorder.setFormat(codec.OPUS, { target_file: 'data://' + AUDIO_FILE })
       recorder.start()
       devLog(`${tag}: start() called, status ${statusText(recorder)}`)
+      memTrace(tag, `recording started (${seconds}s max)`)
     } catch (e) {
       warnLog(`${tag}: recording failed to start: ${errorText(e)}`)
       return finish(getText('audio_start_failed') + '\n' + errorText(e), true)
@@ -332,6 +333,7 @@ function readRecording(run, why) {
   run.ogg = ogg
   infoLog(`${tag}: recorded ${recS.toFixed(1)}s, ${sizeText(bytes.length)} (${recS > 0 ? Math.round(bytes.length / recS) : '?'} B/s), ` +
     `${ogg ? 'an Ogg file' : 'NOT an Ogg file'}; read in ${Date.now() - tRead}ms (${why})`)
+  memTrace(tag, `recording over and read, ${sizeText(bytes.length)}`)
   devLog(`${tag}: first bytes ${hexHead(bytes, 32)}; ${memoryUsage()}`)
   if (!ogg) {
     // Length + range + packet, over and over (utils/opus-frames.js)?
@@ -354,6 +356,7 @@ export function sendAudioParts(vm, bytes, tag, isGone = () => false) {
   const id = String(Date.now())
   const tSend = Date.now()
   devLog(`${tag}: sending ${sizeText(total)} in ${n} parts`)
+  memTrace(tag, `sending ${sizeText(total)} in ${n} parts`)
   let chain = Promise.resolve()
   for (let i = 0; i < n; i++) {
     chain = chain.then(() => {
@@ -373,6 +376,7 @@ export function sendAudioParts(vm, bytes, tag, isGone = () => false) {
   return chain.then(() => {
     const ms = Date.now() - tSend
     infoLog(`${tag}: ${sizeText(total)} on the phone in ${ms}ms (${ms > 0 ? Math.round(total * 1000 / ms) : '?'} B/s)`)
+    memTrace(tag, `${n} parts on the phone`)
     return id
   })
 }
@@ -387,7 +391,10 @@ function sendParts(run, bytes) {
   let i = 0
   const next = () => {
     if (run.finished) return
-    if (i >= n) return runTests(run, testId, total, Date.now() - tSend)
+    if (i >= n) {
+      memTrace(tag, `${n} parts on the phone`)
+      return runTests(run, testId, total, Date.now() - tSend)
+    }
     const from = i * PART_BYTES
     const data = bytesToBase64(bytes, from, Math.min(total, from + PART_BYTES))
     const tPart = Date.now()
@@ -404,6 +411,7 @@ function sendParts(run, bytes) {
       })
   }
   devLog(`${tag}: sending ${sizeText(total)} in ${n} parts`)
+  memTrace(tag, `sending ${sizeText(total)} in ${n} parts`)
   next()
 }
 

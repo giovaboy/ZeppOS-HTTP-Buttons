@@ -6,6 +6,14 @@ import { logsPrivate } from '../config.js'
 
 export const LOG_KEY = 'app_log'
 export const LOG_MAX = 200
+// The PC that takes every new line as well (http://<address>:<port>, the
+// settings page's Logs card; '' or missing: none). Its receiver:
+// ../_shared/tools/log-sink.py, which writes them to
+// ../_shared/device-logs/<LOG_SINK_APP>-<watch>.log (logging.md "Lines to
+// the PC": one file per watch, the watch's tag kept in LOG_SINK_DEVICE_KEY)
+export const LOG_SINK_KEY = 'log_sink'
+export const LOG_SINK_APP = 'http-buttons'
+export const LOG_SINK_DEVICE_KEY = 'log_sink_device'
 
 // Size of a text for a log line: "812 B", "3.2 KB"
 export function sizeText(chars) {
