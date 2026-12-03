@@ -15,16 +15,16 @@ export const DEV = false
 //           it; one willing to help gets a test build with the logs on
 export const LOG_LEVEL = 'trace'
 
-// TEMPORARY (memory test, 2026-12-03): the whole of getPerformance('memory')
-// (utils/memory.js memorySnapshot) at info, as each page's code loads, is
+// Memory test (done 2026-12-03, results in field-notes.md "Memory"): the
+// whole of getPerformance('memory') (utils/memory.js memorySnapshot) at info, as each page's code loads, is
 // built and closes, the card's build / onResume / onDestroy, each button's
 // request sent and answered, a recording's start and end, a file transfer's
 // start and end (utils/remote-log.js memTrace). The last lines also go to a
 // file on the watch, said again at the next start (they outlive a crash; the
 // card can't reach the phone: its lines wait in a file of their own). With
-// it, the app.json permission device:os.bg_service (getAllAppServices): both
-// off once the test is done
-export const MEM_TRACE = true
+// it, add the app.json permission device:os.bg_service (getAllAppServices,
+// else its part of the line says why it failed). Off outside a memory test
+export const MEM_TRACE = false
 
 const LEVELS = { trace: 0, info: 1, warn: 2, off: 3 }
 
