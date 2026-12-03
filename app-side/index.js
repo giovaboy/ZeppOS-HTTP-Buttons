@@ -44,6 +44,18 @@ function currentSecrets() {
 // start; the batch it was sending at close has usually arrived already
 const FROM_LAST_RUN = ' (from the last run)'
 
+// The ids of the watch's last batches (app.js _flushRemoteLog): a batch whose
+// answer got lost comes again with the same id, and is skipped
+const SEEN_BATCHES_MAX = 30
+const seenBatches = []
+function batchSeen(id) {
+  if (!id) return false
+  if (seenBatches.includes(id)) return true
+  seenBatches.push(id)
+  if (seenBatches.length > SEEN_BATCHES_MAX) seenBatches.shift()
+  return false
+}
+
 function writeLines(msgs) {
   try {
     // Public releases (LOG_LEVEL 'off'): nothing is stored
@@ -444,7 +456,7 @@ AppSideService(
           if (/^[a-z0-9-]{1,31}$/.test(params.device || '') && params.device !== settingsLib.getItem(LOG_SINK_DEVICE_KEY)) {
             settingsLib.setItem(LOG_SINK_DEVICE_KEY, params.device)
           }
-          writeLines([].concat(params.lines || []).map((line) => `[w] ${line}`))
+          if (!batchSeen(params.batch)) writeLines([].concat(params.lines || []).map((line) => `[w] ${line}`))
           res(null, {})
         } else {
           wlog(`unknown request: ${method}`)

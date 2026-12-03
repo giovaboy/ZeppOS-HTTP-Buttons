@@ -19,6 +19,16 @@ export function readConfigCopy() {
   }
 }
 
+// A short fingerprint of a copy's text (djb2 and the length), for a holder
+// that only needs to know whether the copy changed: the card kept the whole
+// text (14.7 KB with the test suite) for the app's life to compare it
+export function copyStamp(text) {
+  if (!text) return ''
+  let h = 5381
+  for (let i = 0; i < text.length; i++) h = ((h * 33) ^ text.charCodeAt(i)) | 0
+  return `${text.length}:${h >>> 0}`
+}
+
 export function writeConfigCopy(text) {
   try {
     writeFileSync({ path: CONFIG_COPY_FILE, data: text, options: { encoding: 'utf8' } })

@@ -17,8 +17,11 @@ const LOG_WARN = logs('warn')
 
 // Watch lines waiting at most for the phone (the oldest are dropped)
 const REMOTE_LOG_MAX = 100
-// A batch unanswered this long is taken as lost: its lines go again
-const REMOTE_LOG_LOST_MS = 90000
+// A batch unanswered this long goes again, as it was (same id: the phone
+// skips one it stored already). The answer, not the batch, was what got lost
+// as the buttons page closed (the phone had the lines); at 90 s the lines of
+// a minute and a half piled up meanwhile and the oldest were dropped
+const REMOTE_LOG_LOST_MS = 20000
 // Lines still waiting when the app closes: sent at the next start
 const PENDING_LOG_FILE = 'pending_log.json'
 // Before each request ZML shakes hands with the phone, 5 s by default: with
@@ -166,24 +169,31 @@ App(
       this._flushRemoteLog()
     },
 
-    // One batch at a time; a batch whose request never settles is taken as
-    // lost after REMOTE_LOG_LOST_MS (checked on the next line: a timer would
-    // die with the page that started it)
+    // One batch at a time, each with its id. A batch refused, or unanswered
+    // after REMOTE_LOG_LOST_MS (checked on the next line: a timer would die
+    // with the page that started it), goes again as it was, before any new
+    // line; the phone skips an id it has
     _flushRemoteLog() {
       const sending = this._remoteLogSending
       if (sending && Date.now() - sending.at > REMOTE_LOG_LOST_MS) {
-        this._remoteLog.unshift(...sending.lines)
         this._remoteLogSending = null
+        this._remoteLogRetry = sending
       }
-      if (this._remoteLogSending || !this._remoteLog || !this._remoteLog.length) return
-      const lines = this._remoteLog.splice(0)
-      const batch = { lines, at: Date.now() }
+      if (this._remoteLogSending) return
+      let batch = this._remoteLogRetry
+      this._remoteLogRetry = null
+      if (!batch) {
+        if (!this._remoteLog || !this._remoteLog.length) return
+        if (!this._logRun) { this._logRun = Date.now().toString(36); this._logSeq = 0 }
+        batch = { id: `${this._logRun}.${++this._logSeq}`, lines: this._remoteLog.splice(0) }
+      }
+      batch.at = Date.now()
       this._remoteLogSending = batch
       let sent
-      try { sent = this.request({ method: 'debug.deviceLog', params: { lines, device: logsEnabled() ? this._deviceTag() : undefined } }) } catch (e) { sent = Promise.reject(e) }
+      try { sent = this.request({ method: 'debug.deviceLog', params: { lines: batch.lines, batch: batch.id, device: logsEnabled() ? this._deviceTag() : undefined } }) } catch (e) { sent = Promise.reject(e) }
       Promise.resolve(sent).then(
         () => { if (this._remoteLogSending === batch) { this._remoteLogSending = null; this._flushRemoteLog() } },
-        () => { if (this._remoteLogSending === batch) { this._remoteLogSending = null; this._remoteLog.unshift(...lines) } },
+        () => { if (this._remoteLogSending === batch) { this._remoteLogSending = null; this._remoteLogRetry = batch } },
       )
     },
 
@@ -194,7 +204,8 @@ App(
     _savePendingLog() {
       try {
         const sending = this._remoteLogSending
-        const lines = [].concat(sending ? sending.lines : [], this._remoteLog || [])
+        const retry = this._remoteLogRetry
+        const lines = [].concat(retry ? retry.lines : [], sending ? sending.lines : [], this._remoteLog || [])
         if (!lines.length) return
         writeFileSync({
           path: PENDING_LOG_FILE,

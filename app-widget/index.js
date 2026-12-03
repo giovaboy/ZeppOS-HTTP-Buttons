@@ -11,7 +11,7 @@ import { createWidget, deleteWidget, widget, align, text_style, getAppWidgetSize
 import { push } from '@zos/router'
 import { px } from '@zos/utils'
 import { getText } from '@zos/i18n'
-import { readConfigCopy } from '../utils/config-copy.js'
+import { readConfigCopy, copyStamp } from '../utils/config-copy.js'
 import { cardButtons, runParams } from '../utils/card.js'
 import { BTN_RADIUS, COLOR_GRAY, COLOR_WHITE, btnPressColor } from '../utils/button-style.js'
 import { memTraceCard } from '../utils/remote-log.js'
@@ -29,7 +29,9 @@ const HINT_H = px(96)
 const OPEN_H = px(56)
 
 AppWidget({
-  state: { widgets: [], copy: null },
+  // stamp: the fingerprint of the copy drawn (utils/config-copy.js copyStamp),
+  // not the copy: the card lives with the app's run, and so did the text
+  state: { widgets: [], stamp: '' },
 
   build() {
     this.draw()
@@ -39,7 +41,7 @@ AppWidget({
   // A card stays alive: the config may have changed since (a button chosen in
   // the settings, the app opened): drawn again when it did
   onResume() {
-    if (readConfigCopy() !== this.state.copy) this.draw()
+    if (copyStamp(readConfigCopy()) !== this.state.stamp) this.draw()
     memTraceCard('resumed')
   },
 
@@ -68,7 +70,7 @@ AppWidget({
   draw() {
     this.clear()
     const copy = readConfigCopy()
-    this.state.copy = copy
+    this.state.stamp = copyStamp(copy)
     let config = null
     try { config = copy ? JSON.parse(copy) : null } catch (e) { config = null }
     const shortcuts = cardButtons(config)
@@ -106,6 +108,8 @@ AppWidget({
         // The last one alone on its line takes the whole line
         const alone = cols === 2 && i === shortcuts.length - 1 && col === 0
         const bw = alone ? innerW : cellW
+        // The tap keeps only its page's params, not the button (part of the config)
+        const params = runParams(s.p, s.r, s.b)
         const back = s.button.back_color != null ? Number(s.button.back_color) : COLOR_GRAY
         const radius = Math.min(s.button.radius != null ? Number(s.button.radius) : BTN_RADIUS, Math.round(BTN_H / 2))
         this.add(widget.BUTTON, {
@@ -113,7 +117,7 @@ AppWidget({
           normal_color: back, press_color: btnPressColor(back, 1.3),
           color: s.button.text_color != null ? Number(s.button.text_color) : COLOR_WHITE,
           text_size: px(24), text: s.button.text || '',
-          click_func: () => push({ url: 'page/run', params: runParams(s.p, s.r, s.b) })
+          click_func: () => push({ url: 'page/run', params })
         })
       })
       y += Math.ceil(shortcuts.length / cols) * (BTN_H + GAP) - GAP
