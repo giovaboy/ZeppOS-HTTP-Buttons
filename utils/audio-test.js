@@ -19,7 +19,7 @@ import { create, id, codec } from '@zos/media'
 import { statSync, readFileSync, rmSync } from '@zos/fs'
 import { bytesToBase64, hexHead } from './base64.js'
 import { progressScreen } from './progress-screen.js'
-import { playAudioFile, isAudioPlaying, stopAudioPlay, noteRecorderMade, releasePlayerForRecorder, releaseMedia, mediaMethods, availableText, setRecordingCheck, recordingOver, makePlayerAhead } from './audio-play.js'
+import { playAudioFile, isAudioPlaying, stopAudioPlay, noteRecorderMade, releasePlayerForRecorder, releaseMedia, mediaMethods, availableText, setRecordingCheck, recordingOver, makePlayerAhead, relayed, setMediaHandlers, dropMediaHandlers } from './audio-play.js'
 import { parseOpusFrames } from './opus-frames.js'
 import { SYSTEM_MODAL } from './constants.js'
 import { devLog, infoLog, warnLog, memTrace } from './remote-log.js'
@@ -167,6 +167,9 @@ export function stopRecordingNow(why) {
 }
 
 export function stopAudioTest() {
+  // The page closes: its handlers of the recorder's events go
+  dropMediaHandlers('recorder', recorderHandlers)
+  recorderHandlers = null
   const run = current
   if (!run) return
   devLog(`${run.tag}: page closed during the test`)
@@ -183,6 +186,7 @@ export function stopAudioTest() {
 // longer an object ("hmMedia object expected" on the Cheetah; the player
 // kept so works: utils/audio-play.js appMedia)
 let recorder = null
+let recorderHandlers = null
 function getRecorder(tag) {
   if (recorder) return recorder
   let r = create(id.RECORDER)
@@ -208,9 +212,11 @@ function getRecorder(tag) {
   return listenRecorder(r)
 }
 
-// This page's listeners on the recorder (see listenPlayer)
+// This page's handlers of the recorder's events, through the app's relays
+// (see utils/audio-play.js listenPlayer)
 function listenRecorder(r) {
-  r.addEventListener(r.event.START, (result) => {
+  const h = {}
+  h.START = (result) => {
     const run = current
     if (!run || run.finished) return
     run.tStart = Date.now()
@@ -225,13 +231,17 @@ function listenRecorder(r) {
       run.limitTimer = setTimeout(() => stopRecording(run, 'limit'), (run.seconds || DEFAULT_SECONDS) * 1000)
       run.timers.push(run.limitTimer)
     }
-  })
-  r.addEventListener(r.event.STOP, (result) => {
+  }
+  h.STOP = (result) => {
     const run = current
     if (!run || run.finished) return
     devLog(`${run.tag}: STOP event (result ${result}) ${run.tStop ? Date.now() - run.tStop : '?'}ms after stop(), file ${fileSize()} B`)
     afterStop(run, 'STOP event')
-  })
+  }
+  recorderHandlers = h
+  setMediaHandlers('recorder', h)
+  r.addEventListener(r.event.START, relayed('recorder', 'START', h.START))
+  r.addEventListener(r.event.STOP, relayed('recorder', 'STOP', h.STOP))
   return r
 }
 

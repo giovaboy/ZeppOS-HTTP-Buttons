@@ -13,7 +13,7 @@ import { px } from '@zos/utils'
 import { getText } from '@zos/i18n'
 import { readConfigCopy } from '../utils/config-copy.js'
 import { cardButtons, runParams } from '../utils/card.js'
-import { BTN_RADIUS, COLOR_GRAY, COLOR_WHITE, btnPressColor } from '../utils/constants.js'
+import { BTN_RADIUS, COLOR_GRAY, COLOR_WHITE, btnPressColor } from '../utils/button-style.js'
 import { memTraceCard } from '../utils/remote-log.js'
 
 // Memory test (config.js MEM_TRACE): into the card's file, said by the app

@@ -38,6 +38,8 @@ const LOAD_WAIT_MS = 3000
 const RECORDING_WAIT_MS = 60000
 
 let player = null
+// This page's handlers of the player's events (dropPageMedia)
+let playerHandlers = null
 let current = null
 let pending = null
 let pendingTimer = null
@@ -242,6 +244,36 @@ export function appMedia() {
   }
 }
 
+// A media object's listener for an event: the app's relay (app.js
+// _mediaRelay), which hands it to the handlers this page set; the page's own
+// function only if there is no app to relay
+export function relayed(kind, ev, fn) {
+  try {
+    const a = getApp()
+    if (a && typeof a._mediaRelay === 'function') return a._mediaRelay(kind, ev)
+  } catch (e) { /* no app */ }
+  return fn
+}
+
+// This page's handlers for a kind of media object (player, recorder), in
+// globalData for the relays; dropped as the page closes, only if still its own
+export function setMediaHandlers(kind, handlers) {
+  const m = appMedia()
+  if (!m.handlers) m.handlers = {}
+  m.handlers[kind] = handlers
+}
+export function dropMediaHandlers(kind, handlers) {
+  const m = appMedia()
+  if (handlers && m.handlers && m.handlers[kind] === handlers) m.handlers[kind] = null
+}
+
+// The page closes: its handlers of the player's events go (the player kept
+// for the next page then holds nothing of it)
+export function dropPageMedia() {
+  dropMediaHandlers('player', playerHandlers)
+  playerHandlers = null
+}
+
 // One player for the app, its events handed to the file playing
 function getPlayer(run) {
   if (player) return player
@@ -302,10 +334,13 @@ export function makePlayerAhead(tag) {
   devLog(`${tag}: player made next to the recorder, for the pages after`)
 }
 
-// This page's listeners on the player (one per event: a page-level player
-// library sets new ones to clear the old)
+// This page's handlers of the player's events, reached through the app's
+// relays (registered once per player object: a player kept from an earlier
+// page already has them)
+const PLAYER_EVENTS = ['PREPARE', 'PLAY', 'COMPLETE', 'STOP']
 function listenPlayer(p) {
-  p.addEventListener(p.event.PREPARE, (result) => {
+  const h = {}
+  h.PREPARE = (result) => {
     const r = current
     if (!r || r.done) return
     r.prepared = true
@@ -324,8 +359,8 @@ function listenPlayer(p) {
     devLog(`${r.tag}: PREPARE ok in ${ms}ms, duration ${r.duration}s, volume ${volume}, mute ${mute}, ${availableText(p)}`)
     // start() inside PREPARE is fine (field-notes.md)
     try { p.start() } catch (e) { warnLog(`${r.tag}: start() failed: ${errorText(e)}`) }
-  })
-  p.addEventListener(p.event.PLAY, (result) => {
+  }
+  h.PLAY = (result) => {
     const r = current
     if (!r || r.done) return
     r.tPlay = Date.now()
@@ -333,18 +368,25 @@ function listenPlayer(p) {
     if (result === false) setTimeout(() => fail(r, getText('play_not_started')), 0)
     // A file asked while this one loaded: now, out of this event
     else if (pending) setTimeout(runPending, 0)
-  })
-  p.addEventListener(p.event.COMPLETE, () => {
+  }
+  h.COMPLETE = () => {
     const r = current
     if (!r || r.done) return
     const played = r.tPlay ? Date.now() - r.tPlay : 0
     devLog(`${r.tag}: COMPLETE after ${played}ms of playback (duration ${r.duration}s)`)
     setTimeout(() => finish(r, 'complete'), 0)
-  })
-  p.addEventListener(p.event.STOP, () => {
+  }
+  h.STOP = () => {
     const r = current
     if (r && !r.done) devLog(`${r.tag}: STOP event`)
-  })
+  }
+  playerHandlers = h
+  setMediaHandlers('player', h)
+  const m = appMedia()
+  if (m.relayedPlayer !== p) {
+    PLAYER_EVENTS.forEach((ev) => p.addEventListener(p.event[ev], relayed('player', ev, h[ev])))
+    m.relayedPlayer = p
+  }
   return p
 }
 

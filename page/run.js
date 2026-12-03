@@ -29,7 +29,7 @@ import { openAppKeyboard } from '../utils/app-keyboard.js'
 import { cardAllowed } from '../utils/card.js'
 import { progressScreen } from '../utils/progress-screen.js'
 import { runAudioTest, playLastRecording, stopAudioTest, stopRecordingNow, sendAudioParts } from '../utils/audio-test.js'
-import { playAudioFile, stopAudioPlay, stopPlaybackNow } from '../utils/audio-play.js'
+import { playAudioFile, stopAudioPlay, stopPlaybackNow, dropPageMedia } from '../utils/audio-play.js'
 import { COLOR_BLACK, COLOR_WHITE, NO_NOTIFICATION, SHOW_IMAGE, PLAY_AUDIO, AUDIO_DEFAULT, REQUEST_TIMEOUT_RPC_MARGIN_MS } from '../utils/constants.js'
 import { infoLog, warnLog, devLog, LOG_TRACE, memTrace } from '../utils/remote-log.js'
 import { errorText } from '../utils/memory.js'
@@ -537,8 +537,11 @@ Page(
       const copy = readConfigCopy()
       this.request({ method: 'GET_DATA' })
         .then(({ result }) => {
-          const cfg = result ? parseJSON(result) : undefined
-          if (result && result !== copy && cfg && cfg.pages) {
+          // The same text: nothing to parse (a 14 KB config parsed raised
+          // the app's peak by ~300 KB at each run from the card)
+          if (!result || result === copy) return
+          const cfg = parseJSON(result)
+          if (cfg && cfg.pages) {
             writeConfigCopy(result)
             infoLog('[card] the phone\'s config changed: copy updated for the card')
           }
@@ -558,6 +561,8 @@ Page(
       // cancels it); playback stops (stop + release)
       stopAudioTest()
       stopAudioPlay()
+      // The player kept for the next page holds nothing of this one
+      dropPageMedia()
       if (this.closeTimer) { clearTimeout(this.closeTimer); this.closeTimer = null }
       if (this.imageWaitTimer) { clearTimeout(this.imageWaitTimer); this.imageWaitTimer = null }
       // The app's keyboard, if the page goes while it is open

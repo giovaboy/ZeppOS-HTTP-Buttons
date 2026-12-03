@@ -112,6 +112,28 @@ App(
       else this.devLog(`file ${file && file.fileName} arrived with no page to show it`)
     },
 
+    // ── Media events ─────────────────────────────────────────
+    // The player and the recorder (utils/audio-play.js, utils/audio-test.js)
+    // get these app functions as their listeners, never a page's: the player
+    // is kept in globalData beyond its page, and a page's own listeners kept
+    // each closed audio page in memory for the app's life (+9 to +88 KB per
+    // page, field-notes.md "Memory"). Each event goes to the handlers of the
+    // page open now (globalData.media.handlers[kind], set by the page and
+    // dropped as it closes). One function per kind and event, made once
+    _mediaRelay(kind, ev) {
+      const g = this.globalData
+      const relays = g.mediaRelays || (g.mediaRelays = {})
+      const key = kind + '.' + ev
+      if (!relays[key]) {
+        relays[key] = (...args) => {
+          const all = g.media && g.media.handlers
+          const h = all && all[kind]
+          if (h && typeof h[ev] === 'function') return h[ev](...args)
+        }
+      }
+      return relays[key]
+    },
+
     // ── Remote log ───────────────────────────────────────────
     // Watch lines sent to the phone's Logs box (settings page, [w] prefix):
     // shared rule ../_shared/zeppos-ai-doc/logging.md. Three levels: devLog

@@ -1,0 +1,55 @@
+// The buttons' look shared by the pages, the settings page and the shortcut
+// card: the card imports it alone (utils/constants.js, which re-exports it,
+// holds the example configs, and a card's imports stay in the app's memory
+// for every run of the app). Plain JS, no @zos imports.
+
+export const BTN_RADIUS = 12;
+export const COLOR_WHITE = 0xffffff;
+export const COLOR_GRAY = 0x808080;
+
+/**
+ * Multiplies/Divides each component (red, green, blue) of a hexadecimal color by a multiplier.
+ * @param {number} hex_color - The hexadecimal color to multiply.
+ * @param {number} multiplier - The multiplier/divider. [example 1]: 1.3 = +30% [example 2]: 0.7 = -30%.
+ * @return {string} The resulting hexadecimal color after multiplication.
+ */
+export function multiplyHexColor(hex_color, multiplier) {
+  hex_color = Math.floor(hex_color).toString(16).padStart(6, "0"); // @fix 1.0.6
+
+  let r = parseInt(hex_color.substring(0, 2), 16);
+  let g = parseInt(hex_color.substring(2, 4), 16);
+  let b = parseInt(hex_color.substring(4, 6), 16);
+
+  r = Math.min(Math.round(r * multiplier), 255);
+  g = Math.min(Math.round(g * multiplier), 255);
+  b = Math.min(Math.round(b * multiplier), 255);
+
+  const result = "0x" + ((r << 16) | (g << 8) | b).toString(16).padStart(6, "0");
+  return result;
+}
+
+/**
+ * Adjusts the brightness of a hexadecimal color based on a multiplier.
+ * If any color component (red, green, blue) is at its maximum value (255) and the multiplier is greater than 1, the color is made dimmer by dividing it by the multiplier.
+ * Otherwise, the color is made brighter by multiplying it by the multiplier.
+ * @param {number} hex_color - The hexadecimal color to adjust. This should be a number that will be converted to a hexadecimal string.
+ * @param {number} multiplier - The factor by which to adjust the brightness of the color. If greater than 1, the color will be made brighter, unless any color component is already at its maximum value. If less than 1, the color will be made dimmer.
+ * @return {string} The resulting hexadecimal color after adjustment.
+ */
+export function btnPressColor(hex_color, multiplier) { // @add 1.0.6
+  hex_color = Math.floor(hex_color).toString(16).padStart(6, "0");
+
+  let r = parseInt(hex_color.substring(0, 2), 16);
+  let g = parseInt(hex_color.substring(2, 4), 16);
+  let b = parseInt(hex_color.substring(4, 6), 16);
+
+  // check if any of the color components are at their maximum value
+  if (r === 255 || g === 255 || b === 255) {
+    // and if so + the multiplier is greater than 1, divide the color
+    if (multiplier > 1) {
+      return multiplyHexColor("0x" + hex_color, 1 / multiplier); // inverse
+    }
+  }
+  // otherwise usual multiplication
+  return multiplyHexColor("0x" + hex_color, multiplier);
+}
