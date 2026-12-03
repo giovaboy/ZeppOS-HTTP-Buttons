@@ -133,21 +133,26 @@ Page(
       }
     },
 
-    // EXPERIMENT (audio): SELECT stops a recording (and sends it) or a
-    // playback, as a tap does. Other keys keep their default; while audio
-    // runs they are logged, to learn the codes of each watch's keys
-    // (again as the app's keyboard closes: it takes onKey while open)
+    // SELECT: during audio it stops a recording (and sends it) or a
+    // playback, as a tap does; otherwise it goes back, as the back key (a
+    // request still running, a result, a picture). Other keys keep their
+    // default; while audio runs they are logged, to learn the codes of each
+    // watch's keys (again as the app's keyboard closes: it takes onKey while
+    // open)
     listenKeys() {
       if (this.destroyed) return
       onKey({
         callback: (key, keyEvent) => {
-          if (!this.audio) return false
           if (key === KEY_SELECT && keyEvent === KEY_EVENT_CLICK) {
-            const stopped = stopRecordingNow('SELECT key') || stopPlaybackNow()
-            if (LOG_TRACE) devLog(`${this.tag} ${this.label}: SELECT ${stopped ? 'stopped it' : 'with nothing to stop'}`)
-            return stopped
+            if (this.audio && (stopRecordingNow('SELECT key') || stopPlaybackNow())) {
+              if (LOG_TRACE) devLog(`${this.tag} ${this.label}: SELECT stopped it`)
+              return true
+            }
+            if (LOG_TRACE) devLog(`${this.tag} ${this.label}: SELECT, back`)
+            this.close()
+            return true
           }
-          if (LOG_TRACE) devLog(`${this.tag} ${this.label}: key ${key} event ${keyEvent} during audio (left to the system)`)
+          if (this.audio && LOG_TRACE) devLog(`${this.tag} ${this.label}: key ${key} event ${keyEvent} during audio (left to the system)`)
           return false
         },
       })
