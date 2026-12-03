@@ -5,8 +5,8 @@
     "appName": "HTTP-Buttons",
     "appType": "app",
     "version": {
-      "code": 10,
-      "name": "2026.12.0"
+      "code": 11,
+      "name": "2026.12.1"
     },
     "icon": "icon.png",
     "vender": "giova",

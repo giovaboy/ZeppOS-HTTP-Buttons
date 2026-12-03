@@ -13,7 +13,7 @@ export const DEV = false
 //   'off'   PUBLIC RELEASES: nothing is logged, no line goes to the phone, and
 //           the settings page has no Logs box. A user with a problem reports
 //           it; one willing to help gets a test build with the logs on
-export const LOG_LEVEL = 'trace'
+export const LOG_LEVEL = 'off'
 
 // Memory test (done 2026-12-03, results in field-notes.md "Memory"): the
 // whole of getPerformance('memory') (utils/memory.js memorySnapshot) at info, as each page's code loads, is
