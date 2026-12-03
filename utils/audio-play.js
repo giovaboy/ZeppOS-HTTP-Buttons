@@ -279,9 +279,14 @@ function getPlayer(run) {
   if (player) return player
   const kept = appMedia().player
   if (kept) {
-    // An object gone with its page throws ("hmMedia object expected", as the
-    // recorder did): then a new one
+    // An object gone with its page (the player made next to the recorder,
+    // when the recorder's page closed): addEventListener threw "hmMedia
+    // object expected", getStatus() gives undefined. Listeners are no longer
+    // added again to a kept player (listenPlayer), so the status tells it:
+    // a number, or a new one (a dead one used took no file: no PREPARE)
     try {
+      const status = kept.getStatus()
+      if (typeof status !== 'number') throw new Error(`status ${status}`)
       listenPlayer(kept)
       player = kept
       devLog(`${run.tag}: player from an earlier page used again; ${availableText(player)}`)
