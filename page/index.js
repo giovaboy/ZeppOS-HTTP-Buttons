@@ -235,7 +235,7 @@ Page(
               warnLog(`${tag}: image not shown: ${errorText(e)}`)
               return
             }
-            if (LOG_TRACE) devLog(`${tag}: image ${shown ? `${shown.iw}x${shown.ih} drawn at ${shown.w}x${shown.h}` : 'size unknown'}; before ${memBefore}; after ${memoryUsage()}`)
+            if (LOG_TRACE) devLog(`${tag}: image ${shown ? `${shown.iw}x${shown.ih} (${shown.from}) drawn at ${shown.w}x${shown.h}` : 'size unknown'}; before ${memBefore}; after ${memoryUsage()}`)
             infoLog(`${tag}: image shown${run ? ` ${Date.now() - run.t0}ms after the press` : ''}`)
             memTrace(tag, 'image shown')
           }

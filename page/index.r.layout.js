@@ -1,4 +1,5 @@
 import { createWidget, deleteWidget, widget, align, prop, text_style, event, getTextLayout, anim_status} from '@zos/ui'
+import { imageFileSize } from '../utils/image-size.js'
 import { setPageBrightTime } from '@zos/display'
 import { setScrollMode, setScrollLock, SCROLL_MODE_SWIPER } from '@zos/page'
 import { getDeviceInfo } from '@zos/device'
@@ -334,13 +335,19 @@ export const layout = {
     // then scale-to-fit (keeping aspect) and center it on both axes.
     let drawn = null; // { iw, ih, w, h } for the page's log line
     const img = createWidget(widget.IMG, { x: 0, y: px(offsetY), src: filePath });
-    const iw = img.getProperty(prop.W);
-    const ih = img.getProperty(prop.H);
+    let iw = img.getProperty(prop.W);
+    let ih = img.getProperty(prop.H);
+    // No size from the widget (Balance, API 3.7): the file's header has it
+    let from = 'widget';
+    if (!(iw > 0 && ih > 0)) {
+      const size = imageFileSize(filePath);
+      if (size) { iw = size.w; ih = size.h; from = 'file header'; }
+    }
     if (iw && ih && iw > 0 && ih > 0) {
       const scale = Math.min(DEVICE_WIDTH / iw, DEVICE_HEIGHT / ih);
       const w = Math.round(iw * scale);
       const h = Math.round(ih * scale);
-      drawn = { iw, ih, w, h };
+      drawn = { iw, ih, w, h, from };
       img.setProperty(prop.MORE, {
         x: px(Math.round((DEVICE_WIDTH - w) / 2)),
         y: px(Math.round(offsetY + (DEVICE_HEIGHT - h) / 2)),

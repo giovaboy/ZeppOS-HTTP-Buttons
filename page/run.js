@@ -33,6 +33,7 @@ import { playAudioFile, stopAudioPlay, stopPlaybackNow, dropPageMedia } from '..
 import { COLOR_BLACK, COLOR_WHITE, NO_NOTIFICATION, SHOW_IMAGE, PLAY_AUDIO, AUDIO_DEFAULT, REQUEST_TIMEOUT_RPC_MARGIN_MS } from '../utils/constants.js'
 import { infoLog, warnLog, devLog, LOG_TRACE, memTrace } from '../utils/remote-log.js'
 import { errorText } from '../utils/memory.js'
+import { imageFileSize } from '../utils/image-size.js'
 
 // Memory test (config.js MEM_TRACE): this page's code loaded
 memTrace('page/run', 'code loaded')
@@ -382,12 +383,18 @@ Page(
     showImage(filePath) {
       const bg = createWidget(widget.FILL_RECT, { x: 0, y: 0, w: W, h: H, color: COLOR_BLACK, alpha: 255 })
       const img = createWidget(widget.IMG, { x: 0, y: 0, src: filePath })
-      const iw = img.getProperty(prop.W), ih = img.getProperty(prop.H)
+      let iw = img.getProperty(prop.W), ih = img.getProperty(prop.H)
+      // No size from the widget (Balance, API 3.7): the file's header has it
+      let from = 'widget'
+      if (!(iw > 0 && ih > 0)) {
+        const size = imageFileSize(filePath)
+        if (size) { iw = size.w; ih = size.h; from = 'file header' }
+      }
       if (iw > 0 && ih > 0) {
         const scale = Math.min(W / iw, H / ih)
         const w = Math.round(iw * scale), h = Math.round(ih * scale)
         img.setProperty(prop.MORE, { x: Math.round((W - w) / 2), y: Math.round((H - h) / 2), w, h, auto_scale: true, auto_scale_obj_fit: true })
-        if (LOG_TRACE) devLog(`${this.tag} ${this.label}: image ${iw}x${ih} drawn at ${w}x${h}`)
+        if (LOG_TRACE) devLog(`${this.tag} ${this.label}: image ${iw}x${ih} (${from}) drawn at ${w}x${h}`)
       } else {
         img.setProperty(prop.MORE, { x: 0, y: 0, w: W, h: H, auto_scale: true, auto_scale_obj_fit: false })
       }
