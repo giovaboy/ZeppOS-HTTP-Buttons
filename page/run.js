@@ -18,6 +18,7 @@ import { createWidget, deleteWidget, widget, align, text_style, prop, event, ani
 import { rmSync } from '@zos/fs'
 import { getDeviceInfo, SCREEN_SHAPE_ROUND } from '@zos/device'
 import { back } from '@zos/router'
+import { getScrollTop } from '@zos/page'
 import { setPageBrightTime, resetPageBrightTime, pauseDropWristScreenOff, resetDropWristScreenOff } from '@zos/display'
 import { onKey, offKey, KEY_SELECT, KEY_EVENT_CLICK } from '@zos/interaction'
 import { getText } from '@zos/i18n'
@@ -56,7 +57,10 @@ const RESULT_SIZE = 34
 // start): its frames are 155 px, not scaled
 const SPIN = 155
 const SPIN_Y = Math.round(H * 0.42 - SPIN / 2)
-const RESULT_MAX = 300           // characters shown (a few lines)
+// A text taller than the body makes the page scroll (the whole text, as
+// capText cuts it: utils/constants.js RESULT_TEXT_MAX); room under its last
+// line to bring it up from the screen's lower edge
+const SCROLL_TAIL = Math.round(H * 0.25)
 const COLOR_ERROR = 0xff5a5a
 const COLOR_DONE = 0x3cb371
 const COLOR_NOTE = 0xdddddd
@@ -64,6 +68,11 @@ const COLOR_NOTE = 0xdddddd
 // How long the result stays before going back: a short "done", or a time
 // that grows with the text (a tap goes back at once)
 const DONE_MS = 1000
+// A text that scrolls stays at least this long, and this long after the
+// last scroll (checked every SCROLL_CHECK_MS); a tap goes back at once
+const SCROLL_STAY_MS = 15000
+const SCROLL_IDLE_MS = 10000
+const SCROLL_CHECK_MS = 500
 // A picture is looked at: it stays until a tap, at most this long
 const IMAGE_STAY_MS = 30000
 // The screen kept on (keepAwake): after a recording's longest time, for
@@ -101,6 +110,8 @@ Page(
       this.bg = null
       this.closed = false
       this.closeTimer = null
+      this.scrollCheck = null
+      this.scrolls = false
       this.pollsCancelled = false
       this.pollTimers = null
       this.inFlight = 0
@@ -289,13 +300,21 @@ Page(
       // body, red for an error. A long one makes its box taller and the page
       // scrolls
       const quiet = !isError && Number(style) === NO_NOTIFICATION
-      this.shown = { text: quiet ? '✓' : capText(text).slice(0, RESULT_MAX), isError: !!isError, quiet }
+      this.shown = { text: quiet ? '✓' : capText(text), isError: !!isError, quiet }
       let h = BODY_H
       if (!quiet) {
         try {
           const l = getTextLayout(this.shown.text, { text_size: RESULT_SIZE, text_width: BODY_W, wrapped: 1 })
           if (l && l.height > BODY_H) h = l.height + RESULT_SIZE
         } catch (e) { /* the box as it is */ }
+      }
+      // Taller than the body: the page scrolls (the system's own, a page
+      // taller than the screen), the black button under it made as tall so
+      // a tap anywhere still goes back
+      this.scrolls = h > BODY_H
+      if (this.scrolls && this.bg) {
+        this.bg.setProperty(prop.MORE, { x: 0, y: 0, w: W, h: BODY_Y + h + SCROLL_TAIL })
+        if (LOG_TRACE) devLog(`${this.tag} ${this.label}: result of ${this.shown.text.length} chars, ${h} px tall: the page scrolls`)
       }
       this.status.setProperty(prop.MORE, {
         x: BODY_X, y: BODY_Y, w: BODY_W, h,
@@ -527,7 +546,27 @@ Page(
 
     closeAfter(ms) {
       if (this.closeTimer) clearTimeout(this.closeTimer)
+      if (this.scrolls) return this.closeAfterReading(ms)
       this.closeTimer = setTimeout(() => { this.closeTimer = null; this.close() }, ms)
+    },
+
+    // A text that scrolls: it goes back SCROLL_IDLE_MS after the last scroll
+    // (at least SCROLL_STAY_MS after it was shown), so it doesn't go while
+    // being read
+    closeAfterReading(ms) {
+      if (this.scrollCheck) clearInterval(this.scrollCheck)
+      const topNow = () => { try { return getScrollTop() } catch (e) { return 0 } }
+      let top = topNow()
+      let until = Date.now() + Math.max(ms, SCROLL_STAY_MS)
+      this.scrollCheck = setInterval(() => {
+        const t = topNow()
+        if (t !== top) { top = t; until = Math.max(until, Date.now() + SCROLL_IDLE_MS) }
+        if (Date.now() >= until) {
+          clearInterval(this.scrollCheck)
+          this.scrollCheck = null
+          this.close()
+        }
+      }, SCROLL_CHECK_MS)
     },
 
     close() {
@@ -571,6 +610,7 @@ Page(
       // The player kept for the next page holds nothing of this one
       dropPageMedia()
       if (this.closeTimer) { clearTimeout(this.closeTimer); this.closeTimer = null }
+      if (this.scrollCheck) { clearInterval(this.scrollCheck); this.scrollCheck = null }
       if (this.imageWaitTimer) { clearTimeout(this.imageWaitTimer); this.imageWaitTimer = null }
       // The app's keyboard, if the page goes while it is open
       if (this.appKeyboard) { this.appKeyboard.close(); this.appKeyboard = null }
