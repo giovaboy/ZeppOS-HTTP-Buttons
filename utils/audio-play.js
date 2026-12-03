@@ -428,6 +428,8 @@ function statusText(p) {
 }
 
 function fail(run, text) {
+  // A refused file gave PREPARE false twice, 12 ms apart (Cheetah): one toast
+  if (run.done) return
   const { vm, pageid } = run
   finish(run, 'failed')
   vm.showResult(text, pageid, true, CUSTOM_TOAST)
