@@ -102,7 +102,7 @@ function sinkUrl() {
 }
 
 function toPc(lines) {
-  if (!sinkUrl()) { sink.waiting = []; return }
+  if (!logsEnabled() || !sinkUrl()) { sink.waiting = []; return }
   sink.waiting.push(...lines)
   if (sink.waiting.length > LOG_MAX) sink.waiting.splice(0, sink.waiting.length - LOG_MAX)
   sendToPc()
@@ -110,7 +110,7 @@ function toPc(lines) {
 
 async function sendToPc() {
   const url = sinkUrl()
-  if (sink.sending || !url || !sink.waiting.length) return
+  if (!logsEnabled() || sink.sending || !url || !sink.waiting.length) return
   const lines = sink.waiting.splice(0)
   sink.sending = true
   const t0 = Date.now()
@@ -403,8 +403,13 @@ AppSideService(
   BaseSideService({
     onInit() {
       // A release build after a test one: the lines it left are dropped (the
-      // settings page has no box to show or clear them)
-      if (!logsEnabled() && settingsLib.getItem(LOG_KEY)) settingsLib.removeItem(LOG_KEY)
+      // settings page has no box to show or clear them), and so are the PC's
+      // address and the watch's name for its files
+      if (!logsEnabled()) {
+        for (const key of [LOG_KEY, LOG_SINK_KEY, LOG_SINK_DEVICE_KEY]) {
+          try { if (settingsLib.getItem(key)) settingsLib.removeItem(key) } catch (e) { /* not there */ }
+        }
+      }
       plog('phone service started')
       migrateDataIfNeeded()
     },
@@ -453,7 +458,7 @@ AppSideService(
           // The watch's lines (app.js "Remote log"), already filtered by its level
           const params = req.params || {}
           // Lines to the PC: the file of this watch from now on
-          if (/^[a-z0-9-]{1,31}$/.test(params.device || '') && params.device !== settingsLib.getItem(LOG_SINK_DEVICE_KEY)) {
+          if (logsEnabled() && /^[a-z0-9-]{1,31}$/.test(params.device || '') && params.device !== settingsLib.getItem(LOG_SINK_DEVICE_KEY)) {
             settingsLib.setItem(LOG_SINK_DEVICE_KEY, params.device)
           }
           if (!batchSeen(params.batch)) writeLines([].concat(params.lines || []).map((line) => `[w] ${line}`))
@@ -474,6 +479,8 @@ AppSideService(
     onSettingsChange({ key, newValue, oldValue }) {
       // The PC's address set: the box so far goes first, then every new line
       if (key === LOG_SINK_KEY) {
+        // Public releases: no lines anywhere
+        if (!logsEnabled()) return
         sink.failing = false
         if (!sinkUrl()) { sink.waiting = []; plog('[log] lines to the PC: off'); return }
         let stored = []
