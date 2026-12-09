@@ -12,6 +12,7 @@
     "@zeppos/device-types": "^3.0.1"
   },
   "dependencies": {
-    "@zeppos/zml": "^0.0.41"
+    "@zeppos/zml": "^0.0.41",
+    "zeppos-logs": "https://github.com/giovaboy/zeppos-logs/archive/refs/tags/v1.0.2.tar.gz"
   }
 }

@@ -23,7 +23,7 @@ import { getDeviceInfo, SCREEN_SHAPE_SQUARE } from '@zos/device'
 import { setScrollLock } from '@zos/page'
 import { onGesture, offGesture, onKey, offKey, GESTURE_RIGHT, KEY_BACK, KEY_EVENT_CLICK } from '@zos/interaction'
 import { KB_TYPE_NUMERIC } from './constants.js'
-import { devLog, LOG_TRACE } from './remote-log.js'
+import { devLog, logs } from './remote-log.js'
 
 // As kb_*.png (white keys, the shift on in the system keyboard's blue, as
 // the cursor)
@@ -279,7 +279,7 @@ export function openAppKeyboard({ keyboardType, y = 0, onSubmit, onCancel, onOpe
   }
   const cancel = () => {
     if (!close()) return
-    if (LOG_TRACE) devLog('[kb] app keyboard: cancelled')
+    if (logs('trace')) devLog('[kb] app keyboard: cancelled')
     if (typeof onCancel === 'function') onCancel()
   }
   const press = (k) => {
@@ -295,7 +295,7 @@ export function openAppKeyboard({ keyboardType, y = 0, onSubmit, onCancel, onOpe
     else if (k.fn === 'ok') {
       const t = text
       if (!close()) return
-      if (LOG_TRACE) devLog(`[kb] app keyboard: ${Array.from(t).length} characters`)
+      if (logs('trace')) devLog(`[kb] app keyboard: ${Array.from(t).length} characters`)
       if (typeof onSubmit === 'function') onSubmit(t)
       return
     }

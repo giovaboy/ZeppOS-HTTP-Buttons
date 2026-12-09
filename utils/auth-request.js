@@ -1,6 +1,6 @@
 import { parseChallenge, buildDigestAuth, requestUri } from './digest.js'
 import { DEFAULT_REQUEST_TIMEOUT_MS, REQUEST_TIMEOUT_RPC_MARGIN_MS } from './constants.js'
-import { devLog, LOG_TRACE } from './remote-log.js'
+import { devLog, logs } from './remote-log.js'
 
 // Keep the watch↔phone RPC window above the fetch timeout, so the fetch — whose
 // error carries the readable "timeout in N ms" cause — fires first, never the
@@ -28,7 +28,7 @@ export async function digestRequest(pluginContext, opts) {
   }, rpcOpts(timeout));
 
   if (res.status === 401 && res.headers && res.headers['www-authenticate']?.startsWith('Digest')) {
-    if (LOG_TRACE) devLog(`[auth] digest challenge (HTTP 401), answering it`)
+    if (logs('trace')) devLog(`[auth] digest challenge (HTTP 401), answering it`)
     const challenge = parseChallenge(res.headers['www-authenticate']);
     const auth = buildDigestAuth({ username, password, method, uri, challenge, body });
 

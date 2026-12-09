@@ -166,6 +166,18 @@ msgstr "Log lines (tap to copy)"
 msgid "logs_clear"
 msgstr "Clear logs"
 
+msgid "logs_detailed"
+msgstr "Detailed logs"
+
+msgid "logs_detailed_note"
+msgstr "Also the diagnostic lines: from the phone at once, from the watch as soon as it is reached (and at its next starts). More Bluetooth traffic: switch it off after the test."
+
+msgid "logs_mark"
+msgstr "Mark"
+
+msgid "logs_mark_note"
+msgstr "Writes a line in the log now and asks the watch for the lines it holds back: press it right after something goes wrong on the watch, to find that moment, and at the end of a test."
+
 msgid "logs_pc"
 msgstr "Send to the PC"
 

@@ -11,7 +11,7 @@
 // The corner spinner animates natively (IMG_ANIM) and needs no tick.
 import { createWidget, deleteWidget, widget, prop, anim_status } from '@zos/ui'
 import { COLOR_BLACK, COLOR_WHITE, LOADING_STYLE_BORDER, LOADING_STYLE_PULSE, LOADING_STYLE_CORNER } from './constants.js'
-import { devLog, LOG_TRACE } from './remote-log.js'
+import { devLog, logs } from './remote-log.js'
 import { errorText } from './memory.js'
 
 // The button rects handed in are in device pixels (the layouts compute them
@@ -170,7 +170,7 @@ export function stopLoader(l) {
   if (!l) return
   // What the animation did, for the Logs box: frames run (0: the interval
   // never fired), errors, where the head got to
-  if (LOG_TRACE && l.ticks !== undefined) {
+  if (logs('trace') && l.ticks !== undefined) {
     const ms = Date.now() - l.t0
     devLog(`[anim] ${l.style}: ${l.ticks} frames in ${ms}ms${l.head ? `, head at ${l.head[0]},${l.head[1]}` : ''}` +
       `${l.errors ? `, ${l.errors} errors (first: ${l.firstError})` : ''}`)

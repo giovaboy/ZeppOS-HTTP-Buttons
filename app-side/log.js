@@ -1,38 +1,18 @@
-// The Logs box: storage key, size, and the scrubber every line goes through
-// (phone lines and the watch's [w] lines alike). Plain JS, no @zos imports: the
-// settings page imports LOG_KEY from here.
+// The scrubber every line of the Logs box goes through (phone lines and the
+// watch's [w] lines alike), given to zeppos-logs (createSideLog `scrub`): the
+// package's default scrubber doesn't know this app's config (credentials of
+// every request, header secrets, variable values). Plain JS.
 // Shared rule: ../_shared/zeppos-ai-doc/logging.md
+import { addressForLog } from 'zeppos-logs/scrub'
 import { logsPrivate } from '../config.js'
 
-export const LOG_KEY = 'app_log'
-export const LOG_MAX = 200
-// The PC that takes every new line as well (http://<address>:<port>, the
-// settings page's Logs card; '' or missing: none). Its receiver:
-// ../_shared/tools/log-sink.py, which writes them to
-// ../_shared/device-logs/<LOG_SINK_APP>-<watch>.log (logging.md "Lines to
-// the PC": one file per watch, the watch's tag kept in LOG_SINK_DEVICE_KEY)
-export const LOG_SINK_KEY = 'log_sink'
+// The app's name in the PC's files: ../_shared/device-logs/http-buttons-<watch>.log
 export const LOG_SINK_APP = 'http-buttons'
-export const LOG_SINK_DEVICE_KEY = 'log_sink_device'
 
 // Size of a text for a log line: "812 B", "3.2 KB"
 export function sizeText(chars) {
   if (!(chars >= 0)) return '? B'
   return chars < 1024 ? `${chars} B` : `${(chars / 1024).toFixed(1)} KB`
-}
-
-// "a local address" / "a remote address" for a URL, by its host
-export function addressForLog(url) {
-  const m = /^https?:\/\/(?:[^@/\s]*@)?(\[[^\]]*\]|[^:/\s?#]+)/i.exec(String(url))
-  const host = m ? m[1].toLowerCase() : ''
-  if (!host) return 'an address'
-  const local =
-    /^(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)/.test(host) ||
-    host === 'localhost' ||
-    /\.(local|lan|home|internal|localdomain)$/.test(host) ||
-    /^[a-z0-9-]+$/.test(host) || // a bare host name: on the home network
-    /^\[(fc|fd|fe80|::1)/.test(host)
-  return local ? 'a local address' : 'a remote address'
 }
 
 // Field names whose string value is a credential, in the config, in a login

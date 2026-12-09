@@ -5,7 +5,7 @@
 // (~10 KB each), answers slowed to 7 s and one failed on ZML's handshake.
 import { startLoader, stopLoader, loadingStyle } from './button-loader.js'
 import { MAX_WAITING_PRESSES } from './constants.js'
-import { devLog, warnLog, LOG_TRACE } from './remote-log.js'
+import { devLog, warnLog, logs, flushLogs } from './remote-log.js'
 import { errorText } from './memory.js'
 
 // `key` names the button (page, row, button); `rect`/`back` place and color
@@ -20,7 +20,7 @@ export function pressButton(vm, key, { rect, back, label, start }, text) {
       return
     }
     st.waiting.push(text)
-    if (LOG_TRACE) devLog(`[btn] ${label}: tap queued, ${st.waiting.length} waiting`)
+    if (logs('trace')) devLog(`[btn] ${label}: tap queued, ${st.waiting.length} waiting`)
     return
   }
   st.busy = true
@@ -37,6 +37,9 @@ export function pressButton(vm, key, { rect, back, label, start }, text) {
       stopLoader(st.loader)
       st.loader = null
       st.busy = false
+      // No press left on any button: the press's log lines go now (they
+      // wait for a quiet moment, zeppos-logs)
+      if (!Object.keys(all).some((k) => all[k].busy)) flushLogs()
     }
     try {
       start(t, done)

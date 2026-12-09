@@ -9,7 +9,8 @@ import { replace } from '@zos/router'
 import { getText } from '@zos/i18n'
 import { swipeToIndex, getSwiperIndex, SCROLL_ANIMATION_NONE } from '@zos/page'
 import { getDeviceInfo, SCREEN_SHAPE_ROUND } from '@zos/device'
-import { devLog, infoLog, warnLog, LOG_TRACE, memTrace } from '../utils/remote-log.js'
+import { devLog, infoLog, warnLog, logs, memTrace } from '../utils/remote-log.js'
+import '../utils/trace.js'
 import { memoryUsage, errorText, sizeText } from '../utils/memory.js'
 import { urlForLog, authForLog, styleForLog } from '../utils/log-text.js'
 
@@ -40,6 +41,7 @@ function screenInfo() {
 
 Page(
   BasePage({
+    name: 'index',
     // executeButtonRequest and the rest of a button's run (utils/button-request.js)
     ...requestMethods,
     // How a button's result shows on this page: its notification style
@@ -61,7 +63,7 @@ Page(
       // to page/index, as "Load example" does, sees the old one's), and the
       // vm fields below may outlive a run: reset what a run needs here
       // (field-notes.md, "Pages and the app").
-      if (LOG_TRACE && (this.state.config || this.state.loadingText)) devLog(`[page] init: the previous instance's state is still here (shared state)`)
+      if (logs('trace') && (this.state.config || this.state.loadingText)) devLog(`[page] init: the previous instance's state is still here (shared state)`)
       this.state.isError = false
       this.state.config = null
       this.state.configError = false
@@ -83,7 +85,7 @@ Page(
     },
     build() {
       this.buildAt = Date.now()
-      if (LOG_TRACE) devLog(`[page] build: ${memoryUsage()}`)
+      if (logs('trace')) devLog(`[page] build: ${memoryUsage()}`)
       // The buttons from the watch's copy of the config, at once; the phone
       // is asked meanwhile (checkPhoneConfig). Without a usable copy (first
       // start, or none kept): the loading screen while the phone answers.
@@ -96,7 +98,7 @@ Page(
           this.restorePage()
           this.showRunResult()
           infoLog(`[cfg] drawn from the watch's copy (${sizeText(copy.length)}) in ${Date.now() - this.buildAt}ms: ${configCounts(cfg)}` +
-            `${this.refreshed ? ', just refreshed' : ''}${LOG_TRACE ? `; ${memoryUsage()}` : ''}`)
+            `${this.refreshed ? ', just refreshed' : ''}${logs('trace') ? `; ${memoryUsage()}` : ''}`)
           memTrace('page/index', 'built from the copy')
           if (this.refreshed) return
           this.cachedConfigText = copy
@@ -120,7 +122,7 @@ Page(
           const same = result === this.cachedConfigText
           this.cachedConfigText = null
           if (same) {
-            if (LOG_TRACE) devLog(`[cfg] the phone's config is the same (${ms}ms)`)
+            if (logs('trace')) devLog(`[cfg] the phone's config is the same (${ms}ms)`)
             return
           }
           const cfg = result ? parseJSON(result) : undefined
@@ -148,7 +150,7 @@ Page(
       if (this.pressesRunning()) {
         if (!this.reloadWaiting) {
           this.reloadWaiting = true
-          if (LOG_TRACE) devLog('[cfg] redraw waits for the presses running')
+          if (logs('trace')) devLog('[cfg] redraw waits for the presses running')
         }
         this.reloadTimer = setTimeout(() => {
           this.reloadTimer = null
@@ -193,7 +195,7 @@ Page(
       try {
         // swipeToIndex counts from 0, getSwiperIndex from 1 (API docs)
         swipeToIndex({ index, animation: SCROLL_ANIMATION_NONE })
-        if (LOG_TRACE) devLog(`[page] back on page ${index} (${r.why}): getSwiperIndex() ${getSwiperIndex()}`)
+        if (logs('trace')) devLog(`[page] back on page ${index} (${r.why}): getSwiperIndex() ${getSwiperIndex()}`)
       } catch (e) {
         warnLog(`[page] page ${index} not restored (${r.why}): ${errorText(e)}`)
       }
@@ -212,7 +214,7 @@ Page(
       const run = this.pendingImageRun
       const tag = run ? run.tag : '[img]'
       const tIn = Date.now()
-      if (LOG_TRACE) devLog(`${tag}: file incoming${file.fileSize ? `, ${sizeText(file.fileSize)}` : ''}${run ? `, ${tIn - run.t0}ms after the press` : ''}`)
+      if (logs('trace')) devLog(`${tag}: file incoming${file.fileSize ? `, ${sizeText(file.fileSize)}` : ''}${run ? `, ${tIn - run.t0}ms after the press` : ''}`)
       memTrace(tag, 'transfer started')
       file.on('change', (event) => {
         const state = event.data.readyState
@@ -220,14 +222,14 @@ Page(
           memTrace(tag, `transfer over in ${Date.now() - tIn}ms`)
           this.clearImageSpinner()
           const userData = file.params || {}
-          if (LOG_TRACE) devLog(`${tag}: transferred in ${Date.now() - tIn}ms to ${file.filePath}; ${downloadFolderText(file.filePath)}`)
+          if (logs('trace')) devLog(`${tag}: transferred in ${Date.now() - tIn}ms to ${file.filePath}; ${downloadFolderText(file.filePath)}`)
           if (userData.type === 'audio') {
             // EXPERIMENT: audio is played on page/run, which takes the files
             // while open; one here came after it closed
             warnLog(`${tag}: an audio file came to the buttons page: removed`)
             try { rmSync({ path: file.filePath }) } catch (e) { /* not there */ }
           } else if (userData.type === 'image' && typeof layout.showImage === 'function') {
-            const memBefore = LOG_TRACE ? memoryUsage() : ''
+            const memBefore = logs('trace') ? memoryUsage() : ''
             let shown
             try {
               shown = layout.showImage(this, file.filePath, this.pendingImagePage || 0)
@@ -235,7 +237,7 @@ Page(
               warnLog(`${tag}: image not shown: ${errorText(e)}`)
               return
             }
-            if (LOG_TRACE) devLog(`${tag}: image ${shown ? `${shown.iw}x${shown.ih} (${shown.from}) drawn at ${shown.w}x${shown.h}` : 'size unknown'}; before ${memBefore}; after ${memoryUsage()}`)
+            if (logs('trace')) devLog(`${tag}: image ${shown ? `${shown.iw}x${shown.ih} (${shown.from}) drawn at ${shown.w}x${shown.h}` : 'size unknown'}; before ${memBefore}; after ${memoryUsage()}`)
             infoLog(`${tag}: image shown${run ? ` ${Date.now() - run.t0}ms after the press` : ''}`)
             memTrace(tag, 'image shown')
           }
@@ -246,7 +248,7 @@ Page(
           // A part left behind would only take room (zeppamp removes them too)
           try { if (file.filePath) rmSync({ path: file.filePath }) } catch (e) { /* not there */ }
           layout.notifyResult(getText('image_failed'), this.pendingImagePage || 0, true, CUSTOM_TOAST)
-        } else if (LOG_TRACE) {
+        } else if (logs('trace')) {
           devLog(`${tag}: transfer ${state} at ${Date.now() - tIn}ms`)
         }
       })
@@ -261,7 +263,7 @@ Page(
     pressImage(request, pageid, input, label, done) {
       this.imageQueue = this.imageQueue || []
       this.imageQueue.push({ request, pageid, input, label, done })
-      if (LOG_TRACE && this.pendingImageDone) devLog(`[btn] ${label}: image waits for the one before it (${this.imageQueue.length} waiting)`)
+      if (logs('trace') && this.pendingImageDone) devLog(`[btn] ${label}: image waits for the one before it (${this.imageQueue.length} waiting)`)
       this.nextImage()
     },
     nextImage() {
@@ -314,7 +316,7 @@ Page(
             this.restorePage()
             this.showRunResult()
             this.hideLoading()
-            if (LOG_TRACE) devLog(`[page] drawn in ${Date.now() - tRender}ms (${Date.now() - this.buildAt}ms since build): ${memoryUsage()}`)
+            if (logs('trace')) devLog(`[page] drawn in ${Date.now() - tRender}ms (${Date.now() - this.buildAt}ms since build): ${memoryUsage()}`)
             memTrace('page/index', 'built from the phone')
           }
         )
@@ -384,7 +386,7 @@ Page(
         }
       })
       clearSessionCache()
-      if (LOG_TRACE) devLog(`[page] closed: ${polls} polls stopped, ${logouts} sessions logged out, ${memoryUsage()}`)
+      if (logs('trace')) devLog(`[page] closed: ${polls} polls stopped, ${logouts} sessions logged out, ${memoryUsage()}`)
       // Null-guarded: the custom toast is created lazily, so on a page that
       // never showed one these refs are still empty — deleteWidget(undefined)
       // would throw during teardown.

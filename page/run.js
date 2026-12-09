@@ -32,7 +32,8 @@ import { progressScreen } from '../utils/progress-screen.js'
 import { runAudioTest, playLastRecording, stopAudioTest, stopRecordingNow, sendAudioParts } from '../utils/audio-test.js'
 import { playAudioFile, stopAudioPlay, stopPlaybackNow, dropPageMedia } from '../utils/audio-play.js'
 import { COLOR_BLACK, COLOR_WHITE, NO_NOTIFICATION, SHOW_IMAGE, PLAY_AUDIO, AUDIO_DEFAULT, REQUEST_TIMEOUT_RPC_MARGIN_MS } from '../utils/constants.js'
-import { infoLog, warnLog, devLog, LOG_TRACE, memTrace } from '../utils/remote-log.js'
+import { infoLog, warnLog, devLog, logs, memTrace } from '../utils/remote-log.js'
+import '../utils/trace.js'
 import { errorText } from '../utils/memory.js'
 import { imageFileSize } from '../utils/image-size.js'
 
@@ -93,6 +94,7 @@ function parseParams(params) {
 
 Page(
   BasePage({
+    name: 'run',
     // executeButtonRequest and the rest of a button's run
     ...requestMethods,
 
@@ -145,14 +147,14 @@ Page(
         callback: (key, keyEvent) => {
           if (key === KEY_SELECT && keyEvent === KEY_EVENT_CLICK) {
             if (this.audio && (stopRecordingNow('SELECT key') || stopPlaybackNow())) {
-              if (LOG_TRACE) devLog(`${this.tag} ${this.label}: SELECT stopped it`)
+              if (logs('trace')) devLog(`${this.tag} ${this.label}: SELECT stopped it`)
               return true
             }
-            if (LOG_TRACE) devLog(`${this.tag} ${this.label}: SELECT, back`)
+            if (logs('trace')) devLog(`${this.tag} ${this.label}: SELECT, back`)
             this.close()
             return true
           }
-          if (this.audio && LOG_TRACE) devLog(`${this.tag} ${this.label}: key ${key} event ${keyEvent} during audio (left to the system)`)
+          if (this.audio && logs('trace')) devLog(`${this.tag} ${this.label}: key ${key} event ${keyEvent} during audio (left to the system)`)
           return false
         },
       })
@@ -210,7 +212,7 @@ Page(
       if (isSystemKeyboardAvailable()) {
         return openSystemKeyboard(this, button, this.where.p, onText, () => this.close())
       }
-      if (LOG_TRACE) devLog(`${this.tag} ${this.label}: no system keyboard, the app's keyboard`)
+      if (logs('trace')) devLog(`${this.tag} ${this.label}: no system keyboard, the app's keyboard`)
       this.appKeyboard = openAppKeyboard({
         keyboardType: button.keyboard_type, y: 0,
         onClose: () => this.listenKeys(),
@@ -319,7 +321,7 @@ Page(
       this.scrolls = h > BODY_H
       if (this.scrolls && this.bg) {
         this.bg.setProperty(prop.MORE, { x: 0, y: 0, w: W, h: BODY_Y + h + SCROLL_TAIL })
-        if (LOG_TRACE) devLog(`${this.tag} ${this.label}: result of ${this.shown.text.length} chars, ${h} px tall: the page scrolls`)
+        if (logs('trace')) devLog(`${this.tag} ${this.label}: result of ${this.shown.text.length} chars, ${h} px tall: the page scrolls`)
       }
       this.status.setProperty(prop.MORE, {
         x: BODY_X, y: BODY_Y, w: BODY_W, h,
@@ -338,7 +340,7 @@ Page(
       this.refreshCopy()
       if (this.imageShown) return
       const s = this.shown
-      if (LOG_TRACE) devLog(`${this.tag} ${this.label}: done in ${Date.now() - t0}ms`)
+      if (logs('trace')) devLog(`${this.tag} ${this.label}: done in ${Date.now() - t0}ms`)
       if (this.handOver()) return
       this.closeAfter(!s ? DONE_MS : (s.quiet ? DONE_MS : closeDelay(s.text, s.isError)))
     },
@@ -348,7 +350,7 @@ Page(
     handleIncomingFile(file) {
       if (!file) return
       const tIn = Date.now()
-      if (LOG_TRACE) devLog(`${this.tag} ${this.label}: image incoming${file.fileSize ? ', ' + file.fileSize + ' B' : ''}`)
+      if (logs('trace')) devLog(`${this.tag} ${this.label}: image incoming${file.fileSize ? ', ' + file.fileSize + ' B' : ''}`)
       memTrace(`${this.tag} ${this.label}`, 'transfer started')
       file.on('change', (e) => {
         const state = e && e.data && e.data.readyState
@@ -397,7 +399,7 @@ Page(
       const r = this.pendingResult
       this.pendingResult = null
       if (r && this.globalData) this.globalData.runResult = { ...r, page: this.where.p, at: Date.now() }
-      if (LOG_TRACE) devLog(`${this.tag} ${this.label}: back to the buttons page${r ? ', its result to show there' : ''}`)
+      if (logs('trace')) devLog(`${this.tag} ${this.label}: back to the buttons page${r ? ', its result to show there' : ''}`)
       this.close()
       return true
     },
@@ -418,7 +420,7 @@ Page(
         const scale = Math.min(W / iw, H / ih)
         const w = Math.round(iw * scale), h = Math.round(ih * scale)
         img.setProperty(prop.MORE, { x: Math.round((W - w) / 2), y: Math.round((H - h) / 2), w, h, auto_scale: true, auto_scale_obj_fit: true })
-        if (LOG_TRACE) devLog(`${this.tag} ${this.label}: image ${iw}x${ih} (${from}) drawn at ${w}x${h}`)
+        if (logs('trace')) devLog(`${this.tag} ${this.label}: image ${iw}x${ih} (${from}) drawn at ${w}x${h}`)
       } else {
         img.setProperty(prop.MORE, { x: 0, y: 0, w: W, h: H, auto_scale: true, auto_scale_obj_fit: false })
       }
@@ -456,7 +458,7 @@ Page(
     // (audioRequest)
     recordAndSend(button, secs, input) {
       const p = this.where.p
-      if (input != null && LOG_TRACE) devLog(`${this.tag} ${this.label}: ${String(input).length} chars typed, now the recording`)
+      if (input != null && logs('trace')) devLog(`${this.tag} ${this.label}: ${String(input).length} chars typed, now the recording`)
       runAudioTest(this, { audio_test: { seconds: secs } }, p, this.label, () => this.audioOver('recorded'), {
         keepScreen: this.fromPage,
         title: this.buttonText,
@@ -494,7 +496,7 @@ Page(
           },
         }, { timeout: timeout + REQUEST_TIMEOUT_RPC_MARGIN_MS + 15000 }).then((r) => {
           if (!r || r.error) throw new Error((r && r.error) || getText('run_no_answer'))
-          if (LOG_TRACE) devLog(`${tag}: the phone answered HTTP ${r.status} in ${Date.now() - t0}ms`)
+          if (logs('trace')) devLog(`${tag}: the phone answered HTTP ${r.status} in ${Date.now() - t0}ms`)
           return r
         })
       })
@@ -534,7 +536,7 @@ Page(
       try { setPageBrightTime({ brightTime: ms }) } catch (e) { warnLog(`${this.tag} ${this.label}: setPageBrightTime failed: ${errorText(e)}`) }
       try { if (typeof pauseDropWristScreenOff === 'function') pauseDropWristScreenOff({ duration: ms }) } catch (e) { warnLog(`${this.tag} ${this.label}: pauseDropWristScreenOff failed: ${errorText(e)}`) }
       this.awake = true
-      if (LOG_TRACE) devLog(`${this.tag} ${this.label}: screen kept on for ${Math.round(ms / 1000)} s`)
+      if (logs('trace')) devLog(`${this.tag} ${this.label}: screen kept on for ${Math.round(ms / 1000)} s`)
     },
 
     setBgEnabled(on) {
@@ -597,7 +599,7 @@ Page(
             infoLog('[card] the phone\'s config changed: copy updated for the card')
           }
         })
-        .catch((e) => { if (LOG_TRACE) devLog(`[card] GET_DATA failed: ${errorText(e)}`) })
+        .catch((e) => { if (logs('trace')) devLog(`[card] GET_DATA failed: ${errorText(e)}`) })
     },
 
     onDestroy() {

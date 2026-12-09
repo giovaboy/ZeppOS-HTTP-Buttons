@@ -1,8 +1,9 @@
 import { BaseSideService, settingsLib } from '@zeppos/zml/base-side'
 import { DEFAULT_DATA, TEST_DATA, DEFAULT_REQUEST_TIMEOUT_MS } from '../utils/constants.js'
 import { parseChallenge, buildDigestAuth, requestUri } from '../utils/digest.js'
-import { logs, logsPrivate, logsEnabled } from '../config.js'
-import { LOG_KEY, LOG_MAX, LOG_SINK_KEY, LOG_SINK_APP, LOG_SINK_DEVICE_KEY, scrubLog, configSecrets, sizeText } from './log.js'
+import { LOGS, buildLogs } from '../config.js'
+import { createSideLog } from 'zeppos-logs/side'
+import { LOG_SINK_APP, scrubLog, configSecrets, sizeText } from './log.js'
 import { urlForLog, authForLog } from '../utils/log-text.js'
 import { audioPart, audioTests } from './audio-test.js'
 import { audioRequest } from './audio-request.js'
@@ -20,10 +21,13 @@ const IMAGE_DOWNLOAD_PATH = 'data://download/' + IMAGE_DOWNLOAD_NAME
 const audioDownloadName = (url) => /\.opus(\?|#|$)/i.test(String(url)) ? 'httpbtn_clip.opus' : 'httpbtn_clip.mp3'
 
 // ── Logs box ──────────────────────────────────────────────────
-// Three levels (config.js LOG_LEVEL): vlog (trace: diagnostics), plog (info:
-// the main events), wlog (problems, always). The watch's [w] lines come already
-// filtered by the watch. Every line is scrubbed (app-side/log.js): the
-// config's secrets, credentials by their shape, and addresses unless DEV.
+// The zeppos-logs package (createSideLog): the latest 200 lines in settings
+// storage for the settings page, the watch's [w] lines stored once each, lines
+// to the PC, Detailed logs and Mark. Three levels (config.js LOG_LEVEL): vlog
+// (trace: diagnostics), plog (info: the main events), wlog (problems, marked
+// "! "). The watch's lines come already filtered by the watch. Every line is
+// scrubbed (app-side/log.js scrubLog): the config's secrets, credentials by
+// their shape, and addresses unless DEV.
 
 // The secrets of the config the watch reads, worked out again only when it
 // changes
@@ -38,106 +42,22 @@ function currentSecrets() {
   return secrets
 }
 
-// One write of the store for all of `msgs` (a batch of watch lines rewrote the
-// whole 200-line store once per line otherwise)
-// The watch marks the lines it saved at close and sends again at its next
-// start; the batch it was sending at close has usually arrived already
-const FROM_LAST_RUN = ' (from the last run)'
+// The side service, for the pushes to the watch app (Detailed logs, Mark)
+let service = null
 
-// The ids of the watch's last batches (app.js _flushRemoteLog): a batch whose
-// answer got lost comes again with the same id, and is skipped
-const SEEN_BATCHES_MAX = 30
-const seenBatches = []
-function batchSeen(id) {
-  if (!id) return false
-  if (seenBatches.includes(id)) return true
-  seenBatches.push(id)
-  if (seenBatches.length > SEEN_BATCHES_MAX) seenBatches.shift()
-  return false
-}
-
-function writeLines(msgs) {
-  try {
-    // Public releases (LOG_LEVEL 'off'): nothing is stored
-    if (!msgs.length || !logsEnabled()) return
-    const now = new Date()
-    const ts = `${now.toTimeString().slice(0, 8)}.${String(now.getMilliseconds()).padStart(3, '0')}`
-    const s = currentSecrets()
-    const raw = settingsLib.getItem(LOG_KEY)
-    const lines = raw ? JSON.parse(raw) : []
-    // What is stored, without the phone's time, to skip a line from the last
-    // run that already arrived (no duplicates, no line lost)
-    let seen = null
-    const added = []
-    for (const msg of msgs) {
-      if (msg.endsWith(FROM_LAST_RUN)) {
-        if (!seen) seen = new Set(lines.map((l) => l.slice(l.indexOf(' ') + 1)))
-        if (seen.has(scrubLog(msg.slice(0, -FROM_LAST_RUN.length), s))) continue
-      }
-      const line = `${ts} ${scrubLog(msg, s)}`
-      if (logsPrivate()) console.log(line)
-      added.push(line)
-    }
-    if (!added.length) return
-    lines.push(...added)
-    if (lines.length > LOG_MAX) lines.splice(0, lines.length - LOG_MAX)
-    settingsLib.setItem(LOG_KEY, JSON.stringify(lines))
-    toPc(added)
-  } catch (e) { /* never throw from the logger */ }
-}
-
-// ── Lines to the PC (shared rule, logging.md "Lines to the PC"): with an
-// address in LOG_SINK_KEY, the lines just stored go to it as well, as they
-// are in the box (scrubbed, with the phone's time), one POST at a time, to
-// /<LOG_SINK_APP>-<the watch's tag> (one file per watch; the phone's own
-// lines to the last watch's). Lines the PC didn't take wait for the next
-// POST (the last LOG_MAX); the box says once when the PC stops taking them
-// and once when it takes them again. Never in public releases (nothing is
-// stored with LOG_LEVEL 'off', so nothing is sent)
-const sink = { waiting: [], sending: false, failing: false }
-
-function sinkUrl() {
-  const url = String(settingsLib.getItem(LOG_SINK_KEY) || '').trim().replace(/\/+$/, '')
-  return /^https?:\/\/\S+$/i.test(url) ? url : ''
-}
-
-function toPc(lines) {
-  if (!logsEnabled() || !sinkUrl()) { sink.waiting = []; return }
-  sink.waiting.push(...lines)
-  if (sink.waiting.length > LOG_MAX) sink.waiting.splice(0, sink.waiting.length - LOG_MAX)
-  sendToPc()
-}
-
-async function sendToPc() {
-  const url = sinkUrl()
-  if (!logsEnabled() || sink.sending || !url || !sink.waiting.length) return
-  const lines = sink.waiting.splice(0)
-  sink.sending = true
-  const t0 = Date.now()
-  let why = ''
-  try {
-    const device = settingsLib.getItem(LOG_SINK_DEVICE_KEY)
-    const res = await fetch({ url: `${url}/${LOG_SINK_APP}${device ? `-${device}` : ''}`, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lines }) })
-    const status = res && res.status
-    if (!(status >= 200 && status < 300)) why = `HTTP ${status}`
-  } catch (e) { why = (e && e.message) || String(e) }
-  sink.sending = false
-  if (!why) {
-    if (sink.failing) { sink.failing = false; writeLines([`[log] the PC takes the lines again (${lines.length} sent)`]) }
-    sendToPc()
-    return
-  }
-  sink.waiting.unshift(...lines)
-  if (sink.waiting.length > LOG_MAX) sink.waiting.splice(0, sink.waiting.length - LOG_MAX)
-  if (!sink.failing) {
-    sink.failing = true
-    writeLines([`[log] the PC didn't take ${lines.length} lines after ${Date.now() - t0}ms: ${why}; they go with the next ones`])
-  }
-}
-const writeLog = (msg) => writeLines([msg])
-const plog = (msg) => { if (logs('info')) writeLog(msg) }
-const wlog = (msg) => { if (logs('warn')) writeLog(msg) }
-const vlog = (msg) => { if (logs('trace')) writeLog(msg) }
+const logBox = createSideLog({
+  config: LOGS,
+  settings: settingsLib,
+  call: (data) => service && service.call(data),
+  app: LOG_SINK_APP,
+  secrets: currentSecrets,
+  scrub: (line, s) => scrubLog(line, s),
+  // Developer builds with trace: the phone's console too
+  console: (line) => console.log(line),
+})
+const plog = (msg) => logBox.plog(msg)
+const wlog = (msg) => logBox.wlog(msg)
+const vlog = (msg) => logBox.vlog(msg)
 
 function errorText(e) {
   if (e === null) return 'null (out of memory)'
@@ -402,15 +322,21 @@ function getData() {
 AppSideService(
   BaseSideService({
     onInit() {
-      // A release build after a test one: the lines it left are dropped (the
-      // settings page has no box to show or clear them), and so are the PC's
-      // address and the watch's name for its files
-      if (!logsEnabled()) {
-        for (const key of [LOG_KEY, LOG_SINK_KEY, LOG_SINK_DEVICE_KEY]) {
+      service = this
+      if (buildLogs('warn')) {
+        // The Logs box first (Detailed logs as set in the settings page)
+        logBox.init()
+      } else {
+        // A release build after a test one: the lines it left are dropped (the
+        // settings page has no box to show or clear them), and so are the
+        // PC's address, the watch's name for its files and the switches;
+        // only the keys there (each removal is a settings change)
+        const K = logBox.keys
+        for (const key of [K.log, K.sink, K.device, K.detail, K.mark]) {
           try { if (settingsLib.getItem(key)) settingsLib.removeItem(key) } catch (e) { /* not there */ }
         }
       }
-      plog('phone service started')
+      plog(`phone service started${logBox.detailLevel() ? ' (detailed logs on)' : ''}`)
       migrateDataIfNeeded()
     },
     onRequest(req, res) {
@@ -421,6 +347,9 @@ AppSideService(
           const data = getData()
           const what = settingsLib.getItem('test_mode') === 'true' ? 'the test suite' : (data ? 'the config' : 'no config')
           vlog(`[cfg] GET_DATA: ${what}${data ? `, ${sizeText(data.length)}` : ''}`)
+          // The watch app asks its config as it starts (and as a page opens):
+          // Detailed logs told to it, after this answer
+          setTimeout(() => logBox.pushLevel(), 0)
           res(null, {
             result: data
           })
@@ -455,14 +384,9 @@ AppSideService(
               res(null, { ok: false, error: 'Tests crashed on the phone: ' + errorText(e) })
             })
         } else if (method === 'debug.deviceLog') {
-          // The watch's lines (app.js "Remote log"), already filtered by its level
-          const params = req.params || {}
-          // Lines to the PC: the file of this watch from now on
-          if (logsEnabled() && /^[a-z0-9-]{1,31}$/.test(params.device || '') && params.device !== settingsLib.getItem(LOG_SINK_DEVICE_KEY)) {
-            settingsLib.setItem(LOG_SINK_DEVICE_KEY, params.device)
-          }
-          if (!batchSeen(params.batch)) writeLines([].concat(params.lines || []).map((line) => `[w] ${line}`))
-          res(null, {})
+          // The watch's lines (zeppos-logs), already filtered by its level;
+          // each line stored once, its watch's name kept for the PC's file
+          res(null, logBox.onDeviceLog(req.params || {}))
         } else {
           wlog(`unknown request: ${method}`)
           res(null, { ok: false, error: 'unknown request' })
@@ -475,21 +399,12 @@ AppSideService(
     // Kept intentionally: removing this hook in the 1.6 cleanup appears to break
     // the side service init on device (page stuck on loading — GET_DATA never
     // answered). Config is pulled on demand via GET_DATA; here we only log.
-    // Never log for LOG_KEY (our own writes) nor the settings page's ui_* keys.
-    onSettingsChange({ key, newValue, oldValue }) {
-      // The PC's address set: the box so far goes first, then every new line
-      if (key === LOG_SINK_KEY) {
-        // Public releases: no lines anywhere
-        if (!logsEnabled()) return
-        sink.failing = false
-        if (!sinkUrl()) { sink.waiting = []; plog('[log] lines to the PC: off'); return }
-        let stored = []
-        try { stored = JSON.parse(settingsLib.getItem(LOG_KEY) || '[]') } catch (e) { stored = [] }
-        sink.waiting = stored.slice(-LOG_MAX)
-        plog(`[log] lines to the PC: on, the box's ${stored.length} lines first`)
-        sendToPc()
-        return
-      }
+    // Never log for the log's own key (our own writes) nor the settings page's
+    // ui_* keys.
+    onSettingsChange(e) {
+      // The log's own settings (the PC's address, Detailed logs, Mark)
+      if (logBox.onSettingsChange(e)) return
+      const { key, newValue } = e || {}
       if (key === 'data') vlog(`[cfg] config changed in the settings: ${newValue ? sizeText(String(newValue).length) : 'removed'}`)
       else if (key === 'test_mode') plog(`[cfg] test mode ${newValue === 'true' ? 'on' : 'off'}`)
     },

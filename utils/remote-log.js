@@ -1,25 +1,30 @@
 // Lines for the phone's Logs box, written from pages and their modules. They go
-// through the app (app.js "Remote log"): its queue outlives the page, and the
-// phone scrubs every line (app-side/log.js) before storing it.
+// through the app (app.js, zeppos-logs remoteLogApp): its queue outlives the
+// page, and the phone scrubs every line (app-side/log.js) before storing it.
 //
 // Never put in a line: the session token, the typed {input}, headers or bodies.
 // Say what happened with numbers (time, size, status, memory). Guard costly
-// lines (memory, sizes) with LOG_TRACE so they cost nothing in other builds.
-import { logs, MEM_TRACE } from '../config.js'
+// lines (memory, sizes) with logs('trace'): read at each call, so Detailed
+// logs (the phone's settings page) turns them on without a rebuild.
+//
+// The three functions below are zeppos-logs/watch-page's, written here: the
+// card (app-widget) imports this module and utils/config-copy.js, and
+// watch-page would bring ZML's BasePage into the card's bundle. The pages'
+// own part of the package is utils/trace.js.
+import { MEM_TRACE } from '../config.js'
 import { writeFileSync, readFileSync, statSync } from '@zos/fs'
 import { getLogger } from './logger.js'
 import { memorySnapshot } from './memory.js'
 
-const logger = getLogger('http-buttons')
+export { logs } from '../config.js'
 
-export const LOG_TRACE = logs('trace')
-export const LOG_INFO = logs('info')
+const logger = getLogger('http-buttons')
 
 function app() {
   try { return getApp() } catch (e) { return null }
 }
 
-// Diagnostics (trace builds)
+// Diagnostics (trace builds, or Detailed logs)
 export function devLog(msg) {
   const a = app()
   if (a && a.devLog) a.devLog(msg)
@@ -33,11 +38,18 @@ export function infoLog(msg) {
   else logger.info(msg)
 }
 
-// A problem: in every build
+// A problem: in every build but the public releases; sent at once
 export function warnLog(msg) {
   const a = app()
   if (a && a.warnLog) a.warnLog(msg)
   else logger.warn(msg)
+}
+
+// The waiting lines to the phone now: at a quiet moment (a button's presses
+// all settled), so the Logs box shows a press soon after it
+export function flushLogs() {
+  const a = app()
+  if (a && a.flushLog) a.flushLog()
 }
 
 // ── Memory test (config.js MEM_TRACE, temporary) ─────────────────────────

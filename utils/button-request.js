@@ -6,7 +6,7 @@
 import { digestRequest, basicRequest, bearerRequest } from './auth-request.js'
 import { getText } from '@zos/i18n'
 import { CUSTOM_TOAST, SHOW_IMAGE, PLAY_AUDIO, DEFAULT_REQUEST_TIMEOUT_MS, MIN_REQUEST_TIMEOUT_MS, MAX_REQUEST_TIMEOUT_MS, REQUEST_TIMEOUT_RPC_MARGIN_MS, RESULT_TEXT_MAX } from './constants.js'
-import { devLog, infoLog, warnLog, LOG_TRACE, memTrace } from './remote-log.js'
+import { devLog, infoLog, warnLog, logs, memTrace } from './remote-log.js'
 import { memoryUsage, errorText, sizeText } from './memory.js'
 import { urlForLog, authForLog, styleForLog } from './log-text.js'
 
@@ -258,10 +258,10 @@ function performRequestLogged(ctx, d, what) {
   let p
   try { p = performRequest(ctx, d) } catch (e) { p = Promise.reject(e) }
   return p.then((res) => {
-    if (LOG_TRACE) devLog(`${what}: HTTP ${res && res.status} in ${Date.now() - t0}ms, body ${sizeText(bodySize(res))}`)
+    if (logs('trace')) devLog(`${what}: HTTP ${res && res.status} in ${Date.now() - t0}ms, body ${sizeText(bodySize(res))}`)
     return res
   }, (e) => {
-    if (LOG_TRACE) devLog(`${what}: failed after ${Date.now() - t0}ms: ${errorText(e)}`)
+    if (logs('trace')) devLog(`${what}: failed after ${Date.now() - t0}ms: ${errorText(e)}`)
     throw e
   })
 }
@@ -350,7 +350,7 @@ export const requestMethods = {
       if (!d.method) d.method = 'GET'
       const every = Math.min(Math.max(Number(poll.every) || 2000, 1000), 60000)
       const max = Math.min(Math.max(Number(poll.max) || 30, 1), 120)
-      if (LOG_TRACE) devLog(`${run.tag}: polling every ${every}ms, at most ${max} tries${poll.until ? ', until a value' : ', until a 2xx'}`)
+      if (logs('trace')) devLog(`${run.tag}: polling every ${every}ms, at most ${max} tries${poll.until ? ', until a value' : ', until a 2xx'}`)
 
       // Done-condition: with `until`, the dotted path must yield a non-empty
       // value in the poll response body; without it, any 2xx response is the
@@ -424,7 +424,7 @@ export const requestMethods = {
       // the result is on screen (the style tells which notification it took)
       if (run) {
         infoLog(`${run.tag}: HTTP ${result && result.status} in ${Date.now() - run.t0}ms, ${sizeText(fullLength)} result${fullLength > RESULT_TEXT_MAX ? ` (cut to ${RESULT_TEXT_MAX})` : ''}` +
-          `${LOG_TRACE ? `, ${styleForLog(request.response_style)}, ${this.inFlight || 0} in flight; ${memoryUsage()}` : ''}`)
+          `${logs('trace') ? `, ${styleForLog(request.response_style)}, ${this.inFlight || 0} in flight; ${memoryUsage()}` : ''}`)
       }
     },
     // Show an error. Without a phase prefix this matches the old single-request
@@ -434,7 +434,7 @@ export const requestMethods = {
       const msg = prefix ? (prefix + ': ' + shortError(error)) : rawError(error)
       this.showResult(capText(msg), pageid, true, request.response_style)
       warnLog(`${run ? run.tag : '[req]'}: ${prefix ? prefix + ': ' : ''}${errorText(error)}${run ? ` after ${Date.now() - run.t0}ms` : ''}` +
-        `${LOG_TRACE ? `, ${styleForLog(request.response_style)}, ${this.inFlight || 0} in flight; ${memoryUsage()}` : ''}`)
+        `${logs('trace') ? `, ${styleForLog(request.response_style)}, ${this.inFlight || 0} in flight; ${memoryUsage()}` : ''}`)
     },
     // Fire the optional logout sub-request for a session, substituting the token.
     // Fire-and-forget: failures are logged, never surfaced, and never touch the
@@ -473,18 +473,18 @@ export const requestMethods = {
       const now = Date.now()
       const cached = sessionCache[key]
       if (cached && cached.token && cached.expiresAt > now) {
-        if (LOG_TRACE) devLog(`${tag} session: token from the cache, ${Math.round((cached.expiresAt - now) / 1000)}s left`)
+        if (logs('trace')) devLog(`${tag} session: token from the cache, ${Math.round((cached.expiresAt - now) / 1000)}s left`)
         return Promise.resolve(cached.token)
       }
       if (cached && cached.promise) {
-        if (LOG_TRACE) devLog(`${tag} session: waiting for the login already running`)
+        if (logs('trace')) devLog(`${tag} session: waiting for the login already running`)
         return cached.promise
       }
 
       // Expiry mode: clean up the stale session before opening a new one.
       let pre = Promise.resolve()
       if (cached && cached.token && mode === 'expiry') {
-        if (LOG_TRACE) devLog(`${tag} session: cached token expired, logging out first`)
+        if (logs('trace')) devLog(`${tag} session: cached token expired, logging out first`)
         pre = this.runLogout(session, cached.token, replacements).catch(() => {})
       }
 
@@ -494,7 +494,7 @@ export const requestMethods = {
           const v = getByPath(res.body, extract.ttl_path)
           if (typeof v === 'number' && v > 0) ttlMs = v * 1000
         }
-        if (LOG_TRACE) devLog(`${tag} session: token received, ${ttlMs > 0 ? `kept ${Math.round(ttlMs / 1000)}s` : 'not kept (no ttl)'}`)
+        if (logs('trace')) devLog(`${tag} session: token received, ${ttlMs > 0 ? `kept ${Math.round(ttlMs / 1000)}s` : 'not kept (no ttl)'}`)
         sessionCache[key] = {
           token,
           // ttlMs 0 → expiresAt 0 → treated as expired next press (no reuse).
@@ -562,7 +562,7 @@ export const requestMethods = {
 
       // The press: the URL with the typed text put back as {input} (the phone
       // scrubs the rest: secrets, query values, and the address unless DEV)
-      if (LOG_TRACE) {
+      if (logs('trace')) {
         // Built again from the template with {input} left as is: replacing the
         // typed text in the final URL also hit its other occurrences (an input
         // "1" turned 192.168.1.40 into {input}92.{input}68…)
@@ -582,8 +582,8 @@ export const requestMethods = {
         // not apply here (the image pipeline lives on the phone side).
         this.pendingImagePage = pageid
         this.pendingImageRun = run
-        if (request.session && LOG_TRACE) devLog(`${run.tag}: session ignored for an image`)
-        if (request.poll && LOG_TRACE) devLog(`${run.tag}: poll ignored for an image`)
+        if (request.session && logs('trace')) devLog(`${run.tag}: session ignored for an image`)
+        if (request.poll && logs('trace')) devLog(`${run.tag}: poll ignored for an image`)
         // Loading feedback is the on-button spinner (started by the layout's
         // click handler); we just clear it on failure here.
         // The resolved timeout bounds the phone-side download; the RPC window
@@ -606,7 +606,7 @@ export const requestMethods = {
             this.clearImageSpinner()
             this.showResult((resp && resp.error) || getText('image_error'), pageid, true, CUSTOM_TOAST)
           } else {
-            if (LOG_TRACE) devLog(`${run.tag}: phone has the image, ${Date.now() - run.t0}ms after the press`)
+            if (logs('trace')) devLog(`${run.tag}: phone has the image, ${Date.now() - run.t0}ms after the press`)
             // A file that never arrives must not hold the button (and its
             // queued taps) for ever. ~25 s for a 1.8 MB image at ~70 KB/s
             if (this.imageWaitTimer) clearTimeout(this.imageWaitTimer)

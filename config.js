@@ -1,5 +1,8 @@
 // Build switches for the whole app: watch, side service, settings page.
 // Shared rule for every ZeppOS project: ../_shared/zeppos-ai-doc/logging.md
+// The Logs box is the zeppos-logs package (github giovaboy/zeppos-logs,
+// README there)
+import { createLogConfig } from 'zeppos-logs/config'
 
 // Developer build: the Logs box may show server addresses (whole URLs, query
 // values and known secrets still scrubbed). Never in a build given to others
@@ -26,15 +29,21 @@ export const LOG_LEVEL = 'off'
 // else its part of the line says why it failed). Off outside a memory test
 export const MEM_TRACE = false
 
-const LEVELS = { trace: 0, info: 1, warn: 2, off: 3 }
+// Lines to the PC: the settings page's Logs card takes the PC's address, and
+// the phone sends every line of the Logs box there too (log-sink.py on the
+// PC writes them to ../_shared/device-logs/http-buttons-<watch>.log); with
+// it, Detailed logs (trace without a rebuild) and Mark. In every build with
+// logs, never in a public release ('off')
+export const LOG_TO_PC = LOG_LEVEL !== 'off'
 
-// Lines of `level` are logged in this build (none with 'off', warn included)
-export const logs = (level) => LEVELS[level] >= LEVELS[LOG_LEVEL]
+// The log configuration, given to every part of zeppos-logs (config: LOGS):
+// a setting made by a call here would be dropped from the bundles that use
+// none of this module's exports (field-notes.md "Zeus build")
+export const LOGS = createLogConfig({ level: LOG_LEVEL, dev: DEV, toPc: LOG_TO_PC })
 
-// The Logs box and the watch → phone lines exist in this build
-export const logsEnabled = () => LOG_LEVEL !== 'off'
-
-// Addresses in the Logs box: developer builds with trace only. Passwords,
-// tokens, header secrets, variable values: never, in any build (see
-// app-side/log.js scrubLog)
-export const logsPrivate = () => DEV && logs('trace')
+// logs(level): lines of that level are logged now (Detailed logs included);
+// buildLogs(level): by the build itself (buildLogs('warn') false: 'off', no
+// Logs box, nothing sent); logsPrivate(): addresses in the Logs box,
+// developer builds with trace only. Passwords, tokens, header secrets,
+// variable values: never, in any build (app-side/log.js scrubLog)
+export const { logs, buildLogs, logsPrivate } = LOGS

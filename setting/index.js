@@ -14,8 +14,8 @@ import { DEFAULT_BUTTON, DEFAULT_ROW, DEFAULT_DATA, DEFAULT_PAGE,
   AUDIO_DEFAULT, AUDIO_SECONDS,
   KB_TYPE_CHAR, KB_TYPE_NUMERIC, DEFAULT_REQUEST_TIMEOUT_MS,
   LOADING_STYLE_BORDER, LOADING_STYLE_PULSE, LOADING_STYLE_CORNER } from '../utils/constants.js'
-import { LOG_KEY, LOG_SINK_KEY } from '../app-side/log.js'
-import { logsEnabled } from '../config.js'
+import { logsSection, readLogLines } from 'zeppos-logs/settings'
+import { LOGS } from '../config.js'
 import { CARD_MAX, cardAllowed, cardButtons } from '../utils/card.js'
 
 // Shown in the footer link and next to the README links. Keep in sync with
@@ -24,6 +24,20 @@ import { CARD_MAX, cardAllowed, cardButtons } from '../utils/card.js'
 // app.json version.code goes up by one at every release.
 const APP_VERSION = '2026.12.1';
 const GITHUB_URL = 'https://github.com/giovaboy/ZeppOS-HTTP-Buttons';
+// The Logs card's texts (zeppos-logs TEXTS ids) → this page's .po ids
+const LOG_TEXTS = {
+  LOGS: 'logs_title',
+  LOGS_DESCRIPTION: 'logs_hint',
+  LOGS_EMPTY: 'logs_empty',
+  LOGS_COPY: 'logs_copy',
+  LOGS_CLEAR: 'logs_clear',
+  LOGS_DETAILED: 'logs_detailed',
+  LOGS_DETAILED_NOTE: 'logs_detailed_note',
+  LOGS_MARK: 'logs_mark',
+  LOGS_MARK_NOTE: 'logs_mark_note',
+  LOGS_TO_PC: 'logs_pc',
+  LOGS_TO_PC_NOTE: 'logs_pc_note',
+};
 
 // === UTILITY FUNCTIONS ===
 // Deep-clones a default template. The DEFAULT_* objects in constants.js are
@@ -1484,46 +1498,33 @@ AppSettingsPage({
       Text({ align: 'left', paragraph: true, style: { fontSize: '12px', color: '#666', padding: '4px 2px' }}, [gettext('loading_hint')])
     ])
 
-    // Logs box (shared rule, ../_shared/zeppos-ai-doc/logging.md): the latest
-    // watch ([w]) and phone lines, already scrubbed by the side service. A
-    // multi-line TextInput because a Text can't be selected; its changes are
-    // ignored. Each log write rebuilds this page while it is open.
-    let logLines = []
-    try { logLines = JSON.parse(props.settingsStorage.getItem(LOG_KEY) || '[]') } catch (e) { logLines = [] }
-    const logsCard = Section({ style: { marginTop: '12px', padding: '8px', border: '1px solid #d5d5d5', borderRadius: '12px', background: '#ffffff' }}, [
-      Text({ bold: true, align: 'left', style: { fontSize: '16px' }}, [gettext('logs_title') + ' (' + logLines.length + ')']),
-      Text({ align: 'left', paragraph: true, style: { fontSize: '12px', color: '#666', padding: '4px 2px' }},
-        [gettext(logLines.length ? 'logs_hint' : 'logs_empty')]),
-      ...(logLines.length ? [
-        TextInput({
-          label: gettext('logs_copy'),
-          value: logLines.join('\n'),
-          multiline: true,
-          rows: 8,
-          labelStyle: { fontSize: '12px', color: '#666' },
-          subStyle: { fontSize: '11px', fontFamily: 'monospace', color: COLOR_BLACK, whiteSpace: 'pre-wrap', maxHeight: '240px', overflow: 'hidden' },
-          onChange: () => {}
-        }),
-        View({ style: { display: 'flex', justifyContent: 'center', margin: '8px 0 2px' }}, [
+    // Logs box (shared rule, ../_shared/zeppos-ai-doc/logging.md; the
+    // zeppos-logs package): the latest watch ([w]) and phone lines, already
+    // scrubbed by the side service, in a multi-line TextInput (a Text can't
+    // be selected; its changes are ignored), Clear, and the PC's address,
+    // Detailed logs and Mark. Empty in public releases. Each log write
+    // rebuilds this page while it is open. Texts: this page's .po ids
+    const logLineCount = readLogLines(props).length
+    const logNote = { fontSize: '12px', color: '#666', padding: '4px 2px' }
+    const logItems = logsSection({
+      config: LOGS,
+      props,
+      t: (id) => gettext(LOG_TEXTS[id] || id),
+      ui: {
+        title: (text) => Text({ bold: true, align: 'left', style: { fontSize: '16px' }}, [text + ' (' + logLineCount + ')']),
+        note: (text) => Text({ align: 'left', paragraph: true, style: logNote }, [text]),
+        button: (label, onClick) => View({ style: { display: 'flex', justifyContent: 'center', margin: '8px 0 2px' }}, [
           Button({
-            label: gettext('logs_clear'),
+            label,
             style: { fontSize: '13px', fontWeight: '500', borderRadius: '30px', background: '#ababab', color: 'white', padding: '4px 22px' },
-            onClick: () => this.state.props.settingsStorage.removeItem(LOG_KEY)
+            onClick
           })
-        ])
-      ] : []),
-      // Every new line to the PC as well (../_shared/tools/log-sink.py on it):
-      // its address, http://<LAN address>:8787; empty: off
-      TextInput({
-        label: gettext('logs_pc'),
-        value: props.settingsStorage.getItem(LOG_SINK_KEY) || '',
-        placeholder: 'http://192.168.1.20:8787',
-        labelStyle: { fontSize: '12px', color: '#666', marginTop: '10px' },
-        subStyle: { fontSize: '12px', fontFamily: 'monospace', color: COLOR_BLACK, background: '#ffffff', border: '1px solid #b0b0b0', borderRadius: '8px', padding: '4px 6px', minHeight: '22px', boxSizing: 'border-box', display: 'block' },
-        onChange: (val) => this.state.props.settingsStorage.setItem(LOG_SINK_KEY, String(val || '').trim())
-      }),
-      Text({ align: 'left', paragraph: true, style: { fontSize: '12px', color: '#666', padding: '4px 2px' }}, [gettext('logs_pc_note')])
-    ])
+        ]),
+        colors: { text: '#000000', textSecondary: '#666666' },
+        fonts: { label: '14px', mono: '11px' },
+      },
+    })
+    const logsCard = logItems.length > 0 && Section({ style: { marginTop: '12px', padding: '8px', border: '1px solid #d5d5d5', borderRadius: '12px', background: '#ffffff' }}, logItems)
 
     // Footer — GitHub link (app name + version), same shape as the sibling
     // companion apps' settings footers.
@@ -1672,7 +1673,7 @@ AppSettingsPage({
     // === FINAL RENDERING ===
 
     if (this.state.is_conf_error === true) {
-      return View({ style: { padding: '12px 20px' }}, [conf_error, logsEnabled() && logsCard])
+      return View({ style: { padding: '12px 20px' }}, [conf_error, logsCard])
     } else {
       return View({ style: { padding: '12px 5px' }}, [
         welcomeText,
@@ -1687,7 +1688,7 @@ AppSettingsPage({
         clearBTN,
         testModeSwitch,
         // Not in public releases (config.js LOG_LEVEL 'off')
-        logsEnabled() && logsCard,
+        logsCard,
         footer,
         // Rendered here (a Toast returned from an onChange is ignored): the
         // message set by notify() (JSON editor, variable rename)
