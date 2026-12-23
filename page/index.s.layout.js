@@ -152,7 +152,8 @@ export const layout = {
 
       // The buttons' rectangles from utils/grid.js (the settings page's
       // miniatures use it too): rows by their height %, buttons by their
-      // width %, sums over 100 split evenly
+      // width %, sums over 100 split evenly, a button taking more rows
+      // (span) as tall as they are
       for (const { r: ri, b: bi, button, x, y, w, h } of pageGrid(page, DEVICE_WIDTH, DEVICE_HEIGHT)) {
 
         const startXforThisBtn = x;

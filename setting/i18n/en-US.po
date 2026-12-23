@@ -471,3 +471,18 @@ msgstr "unused"
 
 msgid "var_unused"
 msgstr "Unused: no button's request has {name}"
+
+msgid "button_span"
+msgstr "Rows tall (from this row down)"
+
+msgid "span_rows"
+msgstr "{n} rows tall"
+
+msgid "span_slot"
+msgstr "row {r} button {b}"
+
+msgid "span_over"
+msgstr "Goes down over {list}: make them spacers, or move them aside"
+
+msgid "span_under"
+msgstr "Under {name}, which goes down over this row: make this a spacer, or move it aside"

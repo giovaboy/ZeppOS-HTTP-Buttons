@@ -65,10 +65,10 @@ All configuration is done in the app's settings page on your phone:
 - **Pages, rows and buttons** open and close: a closed page shows a preview in your watch's shape (once the watch has connected), a closed row a strip of its buttons, a closed button one line saying what it does (method and URL). The settings open with everything closed, and closing a page or a row closes what is inside it
 - **Positions**: a page, a row or a button moves with its **position** buttons (1, 2, 3…)
 - **Add Page**, **Add Row** and **Add Button** sit under what they add to; a new page starts with two colored buttons, centered
-- **Sizes**: a row's height, a button's width, radius and text size are picked from the usual values, or typed in the field beside them. A ⚠ marks a row whose buttons are wider than 100% in all, or a page whose rows are taller than 100% (the watch then makes them all the same size)
+- **Sizes**: a row's height, a button's width, radius and text size are picked from the usual values, or typed in the field beside them. A ⚠ marks a row whose buttons are wider than 100% in all, or a page whose rows are taller than 100% (the watch then makes them all the same size). A button can be taller than its row: **Rows tall** (`"span": 2` in the JSON) takes the rows below it too, which leave it room with a spacer (a note on the button says which buttons are in its way, and a ⚠ marks their rows)
 - **Colors** are picked from a grid of swatches
 - **Request**: URL (shown one query parameter a line), method, timeout, authentication (with user and password, or a token, hidden on screen), headers and body as JSON, an input keyboard, a recording, how the result shows (toast, custom toast, nothing, modal, image, play audio), the value to show (`parse_result`, explained under its field), and whether the button goes on the watch card
-- **Variables**, the global **Request timeout** and the **Loading animation** for every button
+- **Variables** (the ones no button uses are marked), the global **Request timeout** and the **Loading animation** for every button
 - Deleting a page, row, button or variable, and **Re-Init configuration** (back to the example), ask for confirmation in the page
 - **Configuration (raw JSON)** holds the whole config as JSON: copy it for a backup, or paste one back (only a config with a `"pages"` list is saved)
 - **Test mode** loads a built-in test suite instead of your buttons; your config comes back when it is off

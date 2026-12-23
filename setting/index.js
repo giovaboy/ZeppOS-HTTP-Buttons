@@ -17,7 +17,7 @@ import { DEFAULT_BUTTON, DEFAULT_ROW, DEFAULT_DATA, DEFAULT_PAGE,
 import { logsSection, readLogLines } from 'zeppos-logs/settings'
 import { LOGS } from '../config.js'
 import { CARD_MAX, cardAllowed, cardButtons } from '../utils/card.js'
-import { pageGrid, gridPercents, gridPadding, TITLE_H } from '../utils/grid.js'
+import { pageGrid, gridPercents, gridPadding, gridSpan, gridOverlaps, TITLE_H } from '../utils/grid.js'
 import { unusedVariables } from '../utils/variables.js'
 
 // Shown in the footer link and next to the README links. Keep in sync with
@@ -460,7 +460,30 @@ const jsonOnlyNote = (button) => {
   ] : [];
 };
 
-const buttonSummary = (button) => {
+// A button going down over the rows below it (span) draws over the buttons
+// of those rows in its way (the watch draws the later ones on top): a note on
+// it, naming them, and on each of them, naming it. Both closed and open, as
+// the JSON-only note
+const slotName = (page, r, b) => {
+  const button = page.rows[r].buttons[b] || {};
+  return gettext('span_slot').replace('{r}', String(r + 1)).replace('{b}', String(b + 1)) + quoted(button.text);
+};
+const spanNote = (page, rindex, bindex) => {
+  const notes = [];
+  for (const o of gridOverlaps(page)) {
+    if (o.r === rindex && o.b === bindex) {
+      notes.push(gettext('span_over').replace('{list}', o.under.map((u) => slotName(page, u.r, u.b)).join(', ')));
+    } else if (o.under.some((u) => u.r === rindex && u.b === bindex)) {
+      notes.push(gettext('span_under').replace('{name}', slotName(page, o.r, o.b)));
+    }
+  }
+  return notes.map((text) => Text({ align: 'left', paragraph: true, style: { fontSize: '12px', color: '#8a6d3b', background: '#fff3cd', borderRadius: '6px', padding: '3px 6px', margin: '4px 0 0' } }, [text]));
+};
+// A row with a taller button in its way, or one of whose buttons goes down
+// over a button: a ⚠ beside delete, as a row over 100%
+const rowInOverlap = (page, r) => gridOverlaps(page).some((o) => o.r === r || o.under.some((u) => u.r === r));
+
+const buttonSummary = (button, span = 1) => {
   if (button.spacer) return gettext('is_spacer') + ' · ' + gettext('w') + button.w;
   const r = button.request || {};
   // A long URL (a whole paragraph in a query) filled the card: cut
@@ -468,6 +491,7 @@ const buttonSummary = (button) => {
   // A recording button, or one that plays its answer, says so first
   const audio = r.audio ? '🎤 ' : Number(r.response_style) === PLAY_AUDIO ? '🔊 ' : '';
   return audio + (r.method || 'GET') + ' ' + (url.length > 70 ? url.slice(0, 67) + '…' : url) +
+    (span > 1 ? '  ·  ' + gettext('span_rows').replace('{n}', String(span)) : '') +
     (button.card && cardAllowed(button) ? '  ·  ' + gettext('on_card') : '');
 };
 
@@ -475,7 +499,11 @@ const buttonSummary = (button) => {
 // the button does, delete and the chevron; open: every field. With every field
 // always shown, two buttons already made the page very long (seen on the phone).
 const buildButtonView = (button, pindex, rindex, bindex, context) => {
-  const buttonsInRow = context.state.data.pages[pindex].rows[rindex].buttons.length;
+  const page = context.state.data.pages[pindex];
+  const buttonsInRow = page.rows[rindex].buttons.length;
+  // The rows it can take: its own and the ones below it
+  const rowsLeft = page.rows.length - rindex;
+  const span = gridSpan(button, rindex, page.rows.length);
   const openKey = 'ui_btn_' + pindex + '_' + rindex + '_' + bindex;
   const open = context.state.props.settingsStorage.getItem(openKey) === 'true';
   return View(
@@ -528,10 +556,12 @@ const buildButtonView = (button, pindex, rindex, bindex, context) => {
         () => context.deleteButton(pindex, rindex, bindex)),
       // Collapsed: one line saying what the button does, and nothing else
       ...(!open ? [
-        Text({ align: 'left', paragraph: true, style: { fontSize: '12px', color: '#555', padding: '4px 4px 0', wordBreak: 'break-all' } }, [buttonSummary(button)]),
-        ...jsonOnlyNote(button)
+        Text({ align: 'left', paragraph: true, style: { fontSize: '12px', color: '#555', padding: '4px 4px 0', wordBreak: 'break-all' } }, [buttonSummary(button, span)]),
+        ...jsonOnlyNote(button),
+        ...spanNote(page, rindex, bindex)
       ] : [
       ...jsonOnlyNote(button),
+      ...spanNote(page, rindex, bindex),
       // ---- open: every field ----
       // Position in the row, on its own line, as buttons folded like the
       // colours (as rows and pages): "Button position: 2 / 3"
@@ -549,6 +579,15 @@ const buildButtonView = (button, pindex, rindex, bindex, context) => {
       }),
       quickPick({ label: gettext('button_width'), options: BUTTON_WIDTHS, value: Number(button.w), min: 1, max: 100,
         onValue: (value) => context.editButton('w', value, pindex, rindex, bindex) }),
+      // How many rows it takes, down from its own (span): with rows below it,
+      // for a visible button. The rows below leave it room with a spacer
+      ...(!button.spacer && rowsLeft > 1 ? [
+        View({ style: { marginTop: '14px' } }, [
+          fieldLabel(gettext('button_span')),
+          choice(Array.from({ length: rowsLeft }, (_, i) => ({ name: String(i + 1), value: i + 1 })), span,
+            (n) => context.editButton('span', n, pindex, rindex, bindex), Math.min(rowsLeft, 5))
+        ])
+      ] : []),
       ...(button.spacer ? [] : [
         quickPick({ label: gettext('button_radius'), options: BUTTON_RADII, value: button.radius != null ? Number(button.radius) : undefined, min: 0, max: 100,
           onValue: (value) => context.editButton('radius', value, pindex, rindex, bindex) }),
@@ -725,13 +764,13 @@ const MINI_ROW_H = 34;                // px, the strip of a collapsed row
 const colorOr = (c, fallback) => toColor(c !== undefined && c !== null && c !== '' ? Number(c) : fallback);
 // A miniature button filling its slot: its colors, text and radius (watch px
 // times scale)
-const miniButton = (b, scale) => View({ style: {
+const miniButton = (b, scale, mark = '') => View({ style: {
     width: '100%', height: '100%', boxSizing: 'border-box', overflow: 'hidden',
     display: 'flex', alignItems: 'center', justifyContent: 'center',
     background: colorOr(b.back_color, COLOR_GRAY),
     borderRadius: Math.round((b.radius != null ? Number(b.radius) : BTN_RADIUS) * scale) + 'px'
   } }, [
-    Text({ style: { fontSize: '9px', lineHeight: '11px', color: colorOr(b.text_color, COLOR_WHITE), whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', padding: '0 2px' } }, [b.text || ''])
+    Text({ style: { fontSize: '9px', lineHeight: '11px', color: colorOr(b.text_color, COLOR_WHITE), whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', padding: '0 2px' } }, [(b.text || '') + mark])
   ]);
 
 // A collapsed row: a strip of its buttons on the page's background, as wide
@@ -744,9 +783,13 @@ const buildRowSummary = (row, page) => {
   }
   const widths = gridPercents(row.buttons.map((b) => b.w));
   const padX = (gridPadding(page).x * MINI_SCALE).toFixed(1);
+  // A strip is one row high: a button taking more rows says how many
+  const rows = (page && page.rows) || [];
+  const r = rows.indexOf(row);
+  const spanMark = (b) => { const n = r < 0 ? 1 : gridSpan(b, r, rows.length); return n > 1 ? ' ↓' + n : ''; };
   return View({ style: { display: 'flex', flexDirection: 'row', height: MINI_ROW_H + 'px', margin: '4px 6px 2px', padding: '2px', borderRadius: '6px', overflow: 'hidden', background: colorOr(page && page.back_color, COLOR_BLACK) } },
     row.buttons.map((b, i) => View({ style: { width: widths[i] + '%', flex: '0 0 ' + widths[i] + '%', height: '100%', padding: '1px ' + padX + 'px', boxSizing: 'border-box' } },
-      b.spacer ? [] : [miniButton(b, MINI_SCALE)])));
+      b.spacer ? [] : [miniButton(b, MINI_SCALE, spanMark(b))])));
 };
 
 // A number as its usual values (buttons) plus a field for any other one:
@@ -872,6 +915,7 @@ const buildRowView = (row, page, pindex, rindex, context, rowOpen) => {
   });
   const widths = sumOf((row.buttons || []).map((b) => b.w));
   const over = widths > OVER_100;
+  const warn = over || rowInOverlap(page, rindex);
   // Delete's question right under the × (open: under the row's bar, before
   // the position and the height), as for pages and buttons
   const confirm = confirmBar(context, 'row:' + pindex + ':' + rindex, gettext('delete_row') + ' ' + (rindex + 1) + '?', gettext('delete_action'), () => context.deleteRow(pindex, rindex));
@@ -879,7 +923,7 @@ const buildRowView = (row, page, pindex, rindex, context, rowOpen) => {
     return View({}, [
       View({ style: { display: 'flex', flexDirection: 'row', alignItems: 'center', paddingTop: '6px' } }, [
         View({ style: { flex: 1, minWidth: 0 } }, [buildRowSummary(row, page)]),
-        ...(over ? [overIcon()] : []),
+        ...(warn ? [overIcon()] : []),
         deleteX(context, 'row:' + pindex + ':' + rindex, { marginLeft: '4px' }),
         chevron
       ]),
@@ -892,7 +936,7 @@ const buildRowView = (row, page, pindex, rindex, context, rowOpen) => {
     // (the × and chevron where a collapsed row has them), no line under it
     View({ style: { paddingTop: '6px', marginBottom: '6px', display: 'flex', flexDirection: 'row', alignItems: 'center' } }, [
       Text({ bold: true, style: { flex: 1, fontSize: '18px', paddingLeft: '2px' } }, [gettext('row_title') + ' ' + (rindex + 1)]),
-      ...(over ? [overIcon()] : []),
+      ...(warn ? [overIcon()] : []),
       deleteX(context, 'row:' + pindex + ':' + rindex, { marginLeft: '4px' }),
       chevron
     ]),
@@ -1216,6 +1260,8 @@ AppSettingsPage({
       case 'text': btn.text = val; break;
       case 'spacer': btn.spacer = val; break;
       case 'w': btn.w = val; break;
+      // 1 is the default: left out of the config
+      case 'span': if (Number(val) > 1) btn.span = Number(val); else delete btn.span; break;
       case 'radius': btn.radius = val; break;
       case 'back_color': btn.back_color = val; break;
       case 'text_color': btn.text_color = val; break;
