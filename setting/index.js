@@ -18,6 +18,7 @@ import { logsSection, readLogLines } from 'zeppos-logs/settings'
 import { LOGS } from '../config.js'
 import { CARD_MAX, cardAllowed, cardButtons } from '../utils/card.js'
 import { pageGrid, gridPercents, gridPadding, TITLE_H } from '../utils/grid.js'
+import { unusedVariables } from '../utils/variables.js'
 
 // Shown in the footer link and next to the README links. Keep in sync with
 // package.json / app.json when bumping the app version. Calendar versions
@@ -1531,13 +1532,17 @@ AppSettingsPage({
       // [redesign step 4] Collapse the variables list behind a toggle so it
       // doesn't push the page picker far down; state in the UI-only key.
       const varCount = Object.keys(variables).length;
+      // The ones no button's requests use ({name} in none of the fields the
+      // watch fills, utils/variables.js): counted in the header, marked in
+      // the list
+      const unused = unusedVariables(this.state.data);
       const varsOpen = this.state.props.settingsStorage.getItem('ui_vars_open') === 'true';
       // Header: "Variables: (N)" label with a ▾/◂ chevron (a button, so it always
       // reflects the real open state) — matching the page and row headers. The
       // "+" add button lives at the bottom of the list (shown only when open).
       contentVariables.push(
         View({ style: { display: 'flex', flexDirection: 'row', alignItems: 'center' } }, [
-          Text({ bold: true, align: 'left', style: { flex: 1, fontSize: '16px' } }, [gettext('variables') + ' (' + varCount + ')']),
+          Text({ bold: true, align: 'left', style: { flex: 1, fontSize: '16px' } }, [gettext('variables') + ' (' + varCount + (unused.size ? ', ' + unused.size + ' ' + gettext('vars_unused') : '') + ')']),
           Button({
             label: varsOpen ? '▾' : '◂',
             style: { fontSize: '18px', fontWeight: '700', minWidth: '32px', width: '32px', height: '32px', borderRadius: '8px', background: '#e0e0e0', color: '#333', padding: '0', marginLeft: '4px' },
@@ -1568,7 +1573,11 @@ AppSettingsPage({
                       this.editGlobalVariable(vindex, val)
                     }
                   }
-                })
+                }),
+                ...(unused.has(vindex) ? [
+                  Text({ align: 'left', style: { fontSize: '12px', color: '#8a6d3b', background: '#fff3cd', borderRadius: '6px', padding: '2px 6px', margin: '2px 0 0' } },
+                    [gettext('var_unused').replace('{name}', '{' + vindex + '}')])
+                ] : [])
               ]),
               View({ style: { fontSize: '12px', fontWeight: '500', lineHeight: '35px', borderRadius: '30px', background: '#7cad9dff', color: 'white', textAlign: 'left', padding: '0 15px', margin: '0 5px 0 0' }}, [
                 TextInput({

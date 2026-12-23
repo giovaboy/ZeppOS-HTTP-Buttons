@@ -465,3 +465,9 @@ msgstr "dark gray"
 
 msgid "color_silver"
 msgstr "silver"
+
+msgid "vars_unused"
+msgstr "unused"
+
+msgid "var_unused"
+msgstr "Unused: no button's request has {name}"

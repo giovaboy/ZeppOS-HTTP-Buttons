@@ -9,6 +9,7 @@ import { CUSTOM_TOAST, SHOW_IMAGE, PLAY_AUDIO, DEFAULT_REQUEST_TIMEOUT_MS, MIN_R
 import { devLog, infoLog, warnLog, logs, memTrace } from './remote-log.js'
 import { memoryUsage, errorText, sizeText } from './memory.js'
 import { urlForLog, authForLog, styleForLog } from './log-text.js'
+import { DESCRIPTOR_FIELDS } from './variables.js'
 
 // Log lines (utils/remote-log.js): one per event, facts with numbers. A press
 // is tagged by its button ("p0r1b2 Lamp"). Never the session token, the typed
@@ -175,8 +176,8 @@ export function getByPath(obj, path) {
 }
 
 // The string fields of a request that can carry placeholders and get sent on the
-// wire. Shared by the main request and the optional login/logout sub-requests.
-const DESCRIPTOR_FIELDS = ['url', 'method', 'headers', 'body', 'auth', 'user', 'pass', 'token'];
+// wire (DESCRIPTOR_FIELDS, utils/variables.js, which the settings page reads
+// too). Shared by the main request and the optional login/logout sub-requests.
 
 // Clamp a config-supplied timeout (ms) to a sane range. Non-numeric or missing
 // values yield undefined so callers fall through: button → global → default.
