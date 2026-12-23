@@ -13,7 +13,8 @@ import { push } from '@zos/router'
 import { runParams } from '../utils/card.js'
 import { isAudioButton } from '../utils/constants.js'
 import { stopAllLoaders } from '../utils/button-loader.js'
-import { BTN_PADDING, ROW_PADDING, BTN_RADIUS, btnPressColor, COLOR_BLACK, COLOR_GRAY_TOAST, COLOR_GRAY, COLOR_RED, COLOR_WHITE, CUSTOM_TOAST, SYSTEM_TOAST, SYSTEM_MODAL, NO_NOTIFICATION, SHOW_IMAGE, KB_TYPE_CHAR, KB_TYPE_NUMERIC } from '../utils/constants.js';
+import { pageGrid, TITLE_H } from '../utils/grid.js'
+import { BTN_RADIUS, btnPressColor, COLOR_BLACK, COLOR_GRAY_TOAST, COLOR_GRAY, COLOR_RED, COLOR_WHITE, CUSTOM_TOAST, SYSTEM_TOAST, SYSTEM_MODAL, NO_NOTIFICATION, SHOW_IMAGE, KB_TYPE_CHAR, KB_TYPE_NUMERIC } from '../utils/constants.js';
 
 // Every value laid out here is already in device pixels (from getDeviceInfo()),
 // so it must not go through @zos/utils px(), which multiplies by
@@ -126,11 +127,6 @@ export const layout = {
     for (let [pi, page] of data.pages.entries()) {
 
       let offsetYpage = (DEVICE_HEIGHT * pi);
-      let titleHeight = 0;
-      let paddingXbtn = page.button_padding || BTN_PADDING;
-      let paddingYbtn = page.row_padding || ROW_PADDING;
-
-      //logger.debug('offsetYpage:', offsetYpage);
 
       let pageBackground = createWidget(widget.FILL_RECT, {
         x: 0, y: px(offsetYpage), w: px(DEVICE_WIDTH), h: px(DEVICE_HEIGHT),
@@ -138,12 +134,11 @@ export const layout = {
       })
 
       if (page.title) {
-        titleHeight = 50;
         let pageTitle = createWidget(widget.TEXT, {
           x: 0,
           y: px(offsetYpage),
           w: px(DEVICE_WIDTH),
-          h: px(titleHeight),
+          h: px(TITLE_H),
           color: page.text_color || COLOR_WHITE,
           text: page.title,
           text_size: page.text_size || TEXT_SIZE,
@@ -153,145 +148,92 @@ export const layout = {
         });
       }
 
-      // Make shure that the sum of rows h per page is 100 or less
-      //if not, let's size them evenly
-      let calcRowsPercHeigthIs100 = page.rows.reduce((n, { h }) => n + Number(h), 0);
-      //logger.debug('calcRowsPercHeigthIs100:', calcRowsPercHeigthIs100);
+      // The buttons' rectangles from utils/grid.js (the settings page's
+      // miniatures use it too): rows by their height %, buttons by their
+      // width %, sums over 100 split evenly
+      for (const { r: ri, b: bi, button, x, y, w, h } of pageGrid(page, DEVICE_WIDTH, DEVICE_HEIGHT)) {
 
-      if (calcRowsPercHeigthIs100 > 100) {
-        let heigthEqual = 100 / page.rows.length;
-        page.rows.forEach((row) => {
-          row.h = Math.round(heigthEqual * 100) / 100;
-        })
-      }
+        const startXforThisBtn = x;
+        const startYforThisBtn = y + offsetYpage;
+        const widthOfTheButton = w;
+        const heigthofthebutton = h;
 
-      let pageButtonSpaceH = DEVICE_HEIGHT - titleHeight
-
-      for (let [ri, row] of page.rows.entries()) {
-
-        let perchbefore = 0;
-
-        page.rows.slice(0, ri).forEach((r) => {
-          perchbefore += Number(r.h);
-        })
-        //logger.debug('perchbefore:', perchbefore);
-
-        let sumhbefore = pageButtonSpaceH * perchbefore / 100;
-        //logger.debug('sumhbefore:', sumhbefore);
-
-        let startYforThisBtn = titleHeight + sumhbefore + offsetYpage + paddingYbtn;
-        //logger.debug('startYforThisBtn:', startYforThisBtn);
-
-        // Make shure that the sum of button w per row is 100 or less
-        //if not, let's size them evenly
-        let calcBtnsPercWidthIs100 = row.buttons.reduce((n, { w }) => n + Number(w), 0);
-        //logger.debug('calcBtnsPercWidthIs100:', calcBtnsPercWidthIs100);
-
-        if (calcBtnsPercWidthIs100 > 100) {
-          let widthEqual = 100 / row.buttons.length;
-          row.buttons.forEach((btn) => {
-            btn.w = Math.round(widthEqual * 100) / 100;
-          })
-        }
-
-        for (let [bi, button] of row.buttons.entries()) {
-
-          let percWbefore = 0;
-          row.buttons.slice(0, bi).forEach((btn) => {
-            percWbefore += Number(btn.w);
-          })
-
-          //logger.debug('percWbefore:', percWbefore);
-          let sumwbefore = DEVICE_WIDTH * percWbefore / 100;
-          //logger.debug('sumwbefore:', sumwbefore);
-
-          let startXforThisBtn = (sumwbefore + paddingXbtn);
-          //logger.debug('startXforThisBtn:', startXforThisBtn);
-
-          let widthOfTheButton = ((DEVICE_WIDTH * Number(button.w)) / 100) - (paddingXbtn * 2);
-          //logger.debug('widthOfTheButton:', widthOfTheButton);
-
-          let heigthofthebutton = ((pageButtonSpaceH * Number(row.h)) / 100) - (paddingYbtn * 2);
-          //logger.debug('heigthofthebutton:', heigthofthebutton);
-
-          //logger.debug('spacer:', button.spacer);
-          if (!button.spacer) {
-            let btn = createWidget(widget.BUTTON, {
-              text: button.text || 'btn_' + pi + ri + bi,
-              text_size: button.text_size || TEXT_SIZE,
-              color: button.text_color || COLOR_WHITE,
-              x: px(startXforThisBtn),
-              y: px(startYforThisBtn),
-              w: px(widthOfTheButton),
-              h: px(heigthofthebutton),
-              radius: button.radius || BTN_RADIUS,
-              normal_color: button.back_color || COLOR_GRAY,
-              press_color: btnPressColor(button.back_color || COLOR_GRAY, 1.3),
-              click_func: () => {
-                // Names the button in the log lines (page, row, button, label)
-                const label = 'p' + pi + 'r' + ri + 'b' + bi + (button.text ? ' ' + String(button.text).slice(0, 20) : '')
-                // An audio button (record and send: request.audio; play a file:
-                // PLAY_AUDIO; the test suite's audio_test / audio_last /
-                // audio_play) runs on its own page, as from the shortcut card
-                // (page/run.js): its screen, one audio object at a time, all of
-                // it stopped when it goes
-                if (isAudioButton(button)) {
-                  this.hideToast()
-                  // Back here on this page afterwards (page/index.js restorePage)
-                  if (typeof vm.rememberPage === 'function') vm.rememberPage(pi, 'page/run')
-                  push({ url: 'page/run', params: runParams(pi, ri, bi, 'page') })
+        if (!button.spacer) {
+          let btn = createWidget(widget.BUTTON, {
+            text: button.text || 'btn_' + pi + ri + bi,
+            text_size: button.text_size || TEXT_SIZE,
+            color: button.text_color || COLOR_WHITE,
+            x: px(startXforThisBtn),
+            y: px(startYforThisBtn),
+            w: px(widthOfTheButton),
+            h: px(heigthofthebutton),
+            radius: button.radius || BTN_RADIUS,
+            normal_color: button.back_color || COLOR_GRAY,
+            press_color: btnPressColor(button.back_color || COLOR_GRAY, 1.3),
+            click_func: () => {
+              // Names the button in the log lines (page, row, button, label)
+              const label = 'p' + pi + 'r' + ri + 'b' + bi + (button.text ? ' ' + String(button.text).slice(0, 20) : '')
+              // An audio button (record and send: request.audio; play a file:
+              // PLAY_AUDIO; the test suite's audio_test / audio_last /
+              // audio_play) runs on its own page, as from the shortcut card
+              // (page/run.js): its screen, one audio object at a time, all of
+              // it stopped when it goes
+              if (isAudioButton(button)) {
+                this.hideToast()
+                // Back here on this page afterwards (page/index.js restorePage)
+                if (typeof vm.rememberPage === 'function') vm.rememberPage(pi, 'page/run')
+                push({ url: 'page/run', params: runParams(pi, ri, bi, 'page') })
+                return
+              }
+              // One press at a time per button (utils/press-queue.js): a tap
+              // on a busy button waits its turn; the loading animation
+              // (utils/button-loader.js, config loading_style) runs until
+              // the last one is done.
+              // A new press hides the last result: the press's animation,
+              // created now, would be drawn over it (and a new result comes)
+              const runRequest = (text) => this.hideToast() || pressButton(vm, pi + '_' + ri + '_' + bi, {
+                rect: { x: startXforThisBtn, y: startYforThisBtn, w: widthOfTheButton, h: heigthofthebutton, radius: button.radius || BTN_RADIUS },
+                back: button.back_color || COLOR_GRAY,
+                label,
+                start: (t, done) => {
+                  if (button.request && button.request.response_style === SHOW_IMAGE) {
+                    // Images go one at a time, whatever the button
+                    // (vm.pressImage); done once the picture is shown or
+                    // failed.
+                    vm.pressImage(button.request, pi, t, label, done)
+                  } else {
+                    const p = vm.executeButtonRequest(button.request, pi, t, label)
+                    if (p && p.then) p.then(done, done)
+                    else done()
+                  }
+                },
+              }, text)
+              if (button.input) {
+                // Prefer the native system keyboard (API_LEVEL 4.0+);
+                // fall back to the hand-drawn keyboard on older devices.
+                if (isSystemKeyboardAvailable()) {
+                  openSystemKeyboard(vm, button, pi, runRequest)
                   return
                 }
-                // One press at a time per button (utils/press-queue.js): a tap
-                // on a busy button waits its turn; the loading animation
-                // (utils/button-loader.js, config loading_style) runs until
-                // the last one is done.
-                // A new press hides the last result: the press's animation,
-                // created now, would be drawn over it (and a new result comes)
-                const runRequest = (text) => this.hideToast() || pressButton(vm, pi + '_' + ri + '_' + bi, {
-                  rect: { x: startXforThisBtn, y: startYforThisBtn, w: widthOfTheButton, h: heigthofthebutton, radius: button.radius || BTN_RADIUS },
-                  back: button.back_color || COLOR_GRAY,
-                  label,
-                  start: (t, done) => {
-                    if (button.request && button.request.response_style === SHOW_IMAGE) {
-                      // Images go one at a time, whatever the button
-                      // (vm.pressImage); done once the picture is shown or
-                      // failed.
-                      vm.pressImage(button.request, pi, t, label, done)
-                    } else {
-                      const p = vm.executeButtonRequest(button.request, pi, t, label)
-                      if (p && p.then) p.then(done, done)
-                      else done()
-                    }
-                  },
-                }, text)
-                if (button.input) {
-                  // Prefer the native system keyboard (API_LEVEL 4.0+);
-                  // fall back to the hand-drawn keyboard on older devices.
-                  if (isSystemKeyboardAvailable()) {
-                    openSystemKeyboard(vm, button, pi, runRequest)
-                    return
-                  }
 
-                  // The keyboard the app draws (utils/app-keyboard.js), over
-                  // this page's screen; the pages don't scroll while it is open
-                  openAppKeyboard({
-                    keyboardType: button.keyboard_type, y: px(offsetYpage),
-                    onSubmit: (text) => runRequest(text),
-                    onOpen: () => setScrollLock({ lock: true }),
-                    onClose: () => {
-                      setScrollLock({ lock: false })
-                      setScrollMode({ mode: SCROLL_MODE_SWIPER, options: { height: DEVICE_HEIGHT, count: data.pages.length } })
-                    },
-                  })
-                } else {
-                  runRequest()
-                }
+                // The keyboard the app draws (utils/app-keyboard.js), over
+                // this page's screen; the pages don't scroll while it is open
+                openAppKeyboard({
+                  keyboardType: button.keyboard_type, y: px(offsetYpage),
+                  onSubmit: (text) => runRequest(text),
+                  onOpen: () => setScrollLock({ lock: true }),
+                  onClose: () => {
+                    setScrollLock({ lock: false })
+                    setScrollMode({ mode: SCROLL_MODE_SWIPER, options: { height: DEVICE_HEIGHT, count: data.pages.length } })
+                  },
+                })
+              } else {
+                runRequest()
               }
-            });
-          }
-        };//buttons
-      };//rows
+            }
+          });
+        }
+      };//buttons
     };//pages
 
     // The custom toast is created when it shows (showToastBox), not here: on

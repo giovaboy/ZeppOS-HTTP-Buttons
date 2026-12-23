@@ -1,6 +1,6 @@
 import { gettext } from 'i18n'
 import { DEFAULT_BUTTON, DEFAULT_ROW, DEFAULT_DATA, DEFAULT_PAGE,
-  BTN_RADIUS, BTN_PADDING, ROW_PADDING, COLOR_BLACK, COLOR_BLUE, COLOR_GRAY, COLOR_GREEN, COLOR_INDIGO, COLOR_ORANGE, COLOR_ORANGE2,
+  BTN_RADIUS, COLOR_BLACK, COLOR_BLUE, COLOR_GRAY, COLOR_GREEN, COLOR_INDIGO, COLOR_ORANGE, COLOR_ORANGE2,
   COLOR_RED, COLOR_VIOLET, COLOR_WHITE, COLOR_YELLOW,
   COLOR_DARK_RED, COLOR_BRIGHT_RED, COLOR_CRIMSON, COLOR_PINK, COLOR_HOT_PINK,
   COLOR_DARK_ORANGE, COLOR_CORAL, COLOR_TOMATO,
@@ -17,6 +17,7 @@ import { DEFAULT_BUTTON, DEFAULT_ROW, DEFAULT_DATA, DEFAULT_PAGE,
 import { logsSection, readLogLines } from 'zeppos-logs/settings'
 import { LOGS } from '../config.js'
 import { CARD_MAX, cardAllowed, cardButtons } from '../utils/card.js'
+import { pageGrid, gridPercents, gridPadding, TITLE_H } from '../utils/grid.js'
 
 // Shown in the footer link and next to the README links. Keep in sync with
 // package.json / app.json when bumping the app version. Calendar versions
@@ -704,11 +705,11 @@ const buildAuthFields = (button, pindex, rindex, bindex, context) => {
 };
 
 // === MINIATURES of collapsed pages and rows ===
-// Drawn as the watch draws them (page/index.[pf].layout.js): rows share the
-// screen by their height %, buttons share the row by their width % (sums over
-// 100 are split evenly, as the watch does), each button with its colors, text
-// and radius; a spacer is an empty slot. The names alone said nothing of the
-// sizes.
+// Drawn from the watch's own grid (utils/grid.js, as page/index.[pf].layout.js
+// draws it): rows share the screen by their height %, buttons share the row
+// by their width % (sums over 100 split evenly), each button with its colors,
+// text and radius; a spacer is an empty slot. The names alone said nothing of
+// the sizes.
 const MINI_SCREEN = 180;              // px, the page miniature's height
 const MINI_SCALE = MINI_SCREEN / 480; // the default: a 480 px watch
 // The watch's screen as the side service saved it (shape, width, height), or
@@ -720,42 +721,31 @@ const watchScreen = (storage) => {
   } catch (e) { return null; }
 };
 const MINI_ROW_H = 34;                // px, the strip of a collapsed row
-const evenOver100 = (values) => {
-  const nums = values.map((v) => Number(v) || 0);
-  return nums.reduce((a, b) => a + b, 0) > 100 ? nums.map(() => 100 / nums.length) : nums;
-};
 const colorOr = (c, fallback) => toColor(c !== undefined && c !== null && c !== '' ? Number(c) : fallback);
-// pad: the space around each button, in miniature px ({ x, y }): the watch
-// leaves BTN_PADDING / ROW_PADDING (12 px, or the page's button_padding /
-// row_padding) on each side of a button inside its slot
-const miniPad = (page, scale) => ({
-  x: ((page && Number(page.button_padding)) || BTN_PADDING) * scale,
-  y: ((page && Number(page.row_padding)) || ROW_PADDING) * scale
-});
-const miniButtons = (row, scale = MINI_SCALE, pad = { x: 1, y: 1 }) => {
-  const buttons = (row && row.buttons) || [];
-  const widths = evenOver100(buttons.map((b) => b.w));
-  return buttons.map((b, i) => View({ style: { width: widths[i] + '%', flex: '0 0 ' + widths[i] + '%', height: '100%', padding: pad.y.toFixed(1) + 'px ' + pad.x.toFixed(1) + 'px', boxSizing: 'border-box' } },
-    b.spacer ? [] : [
-      View({ style: {
-        width: '100%', height: '100%', boxSizing: 'border-box', overflow: 'hidden',
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        background: colorOr(b.back_color, COLOR_GRAY),
-        borderRadius: Math.round((b.radius != null ? Number(b.radius) : BTN_RADIUS) * scale) + 'px'
-      } }, [
-        Text({ style: { fontSize: '9px', lineHeight: '11px', color: colorOr(b.text_color, COLOR_WHITE), whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', padding: '0 2px' } }, [b.text || ''])
-      ])
-    ]));
-};
+// A miniature button filling its slot: its colors, text and radius (watch px
+// times scale)
+const miniButton = (b, scale) => View({ style: {
+    width: '100%', height: '100%', boxSizing: 'border-box', overflow: 'hidden',
+    display: 'flex', alignItems: 'center', justifyContent: 'center',
+    background: colorOr(b.back_color, COLOR_GRAY),
+    borderRadius: Math.round((b.radius != null ? Number(b.radius) : BTN_RADIUS) * scale) + 'px'
+  } }, [
+    Text({ style: { fontSize: '9px', lineHeight: '11px', color: colorOr(b.text_color, COLOR_WHITE), whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', padding: '0 2px' } }, [b.text || ''])
+  ]);
 
-// A collapsed row: a strip of its buttons on the page's background
+// A collapsed row: a strip of its buttons on the page's background, as wide
+// as the phone's screen: the widths from the grid's percentages, the watch's
+// space between buttons (scaled as a 480 px watch), little space above and
+// below
 const buildRowSummary = (row, page) => {
   if (!row.buttons || !row.buttons.length) {
     return Text({ align: 'center', style: { fontSize: '13px', color: '#666', padding: '4px 8px' } }, ['(no buttons)']);
   }
+  const widths = gridPercents(row.buttons.map((b) => b.w));
+  const padX = (gridPadding(page).x * MINI_SCALE).toFixed(1);
   return View({ style: { display: 'flex', flexDirection: 'row', height: MINI_ROW_H + 'px', margin: '4px 6px 2px', padding: '2px', borderRadius: '6px', overflow: 'hidden', background: colorOr(page && page.back_color, COLOR_BLACK) } },
-    // the watch's horizontal space between buttons; little vertical space in a strip
-    miniButtons(row, MINI_SCALE, { x: miniPad(page, MINI_SCALE).x, y: 1 }));
+    row.buttons.map((b, i) => View({ style: { width: widths[i] + '%', flex: '0 0 ' + widths[i] + '%', height: '100%', padding: '1px ' + padX + 'px', boxSizing: 'border-box' } },
+      b.spacer ? [] : [miniButton(b, MINI_SCALE)])));
 };
 
 // A number as its usual values (buttons) plus a field for any other one:
@@ -915,28 +905,28 @@ const buildRowView = (row, page, pindex, rindex, context, rowOpen) => {
   ]);
 };
 
-// A collapsed page: a small screen with its title and rows (the title takes
-// 50 px on the watch). With the watch's screen known: a circle for a round
-// one (the corners cut, as on the watch), its proportions for a square one
-// (e.g. 390x450); else a rounded square.
+// A collapsed page: a small screen with its title and buttons, each placed
+// where the watch places it (utils/grid.js pageGrid, in miniature px). With
+// the watch's screen known: a circle for a round one (the corners cut, as on
+// the watch), its proportions for a square one (e.g. 390x450); else a
+// rounded square.
 const buildPageSummary = (page, screen) => {
-  const rows = page.rows || [];
-  const heights = evenOver100(rows.map((r) => r.h));
   const H = MINI_SCREEN;
   const W = screen ? Math.round(MINI_SCREEN * screen.width / screen.height) : MINI_SCREEN;
   const scale = screen ? H / screen.height : MINI_SCALE;
   const round = !!screen && screen.shape === 'round';
-  const titleH = page.title ? Math.round(50 * scale) : 0;
+  const titleH = (TITLE_H * scale).toFixed(1);
+  const at = (x, y, w, h) => ({ position: 'absolute', left: x.toFixed(1) + 'px', top: y.toFixed(1) + 'px', width: Math.max(0, w).toFixed(1) + 'px', height: Math.max(0, h).toFixed(1) + 'px', boxSizing: 'border-box' });
   return View({ style: { display: 'flex', justifyContent: 'center', padding: '6px 0 2px' } }, [
     View({ style: {
-      width: W + 'px', height: H + 'px', borderRadius: round ? '50%' : (screen ? '16px' : '12px'), overflow: 'hidden',
-      display: 'flex', flexDirection: 'column', background: colorOr(page.back_color, COLOR_BLACK), border: '1px solid #bbb'
+      position: 'relative', width: W + 'px', height: H + 'px', borderRadius: round ? '50%' : (screen ? '16px' : '12px'), overflow: 'hidden',
+      background: colorOr(page.back_color, COLOR_BLACK), border: '1px solid #bbb'
     } }, [
       ...(page.title ? [
-        Text({ align: 'center', style: { height: titleH + 'px', lineHeight: titleH + 'px', fontSize: '11px', fontWeight: '600', color: colorOr(page.text_color, COLOR_WHITE), whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', padding: '0 4px', flex: '0 0 ' + titleH + 'px' } }, [page.title])
+        Text({ align: 'center', style: { position: 'absolute', left: '0', top: '0', width: W + 'px', height: titleH + 'px', lineHeight: titleH + 'px', fontSize: '11px', fontWeight: '600', color: colorOr(page.text_color, COLOR_WHITE), whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', padding: '0 4px', boxSizing: 'border-box' } }, [page.title])
       ] : []),
-      View({ style: { flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 } },
-        rows.map((row, i) => View({ style: { height: heights[i] + '%', flex: '0 0 ' + heights[i] + '%', display: 'flex', flexDirection: 'row', boxSizing: 'border-box' } }, miniButtons(row, scale, miniPad(page, scale)))))
+      ...pageGrid(page, W, H, scale).filter((s) => s.button && !s.button.spacer)
+        .map((s) => View({ style: at(s.x, s.y, s.w, s.h) }, [miniButton(s.button, scale)]))
     ])
   ]);
 };
